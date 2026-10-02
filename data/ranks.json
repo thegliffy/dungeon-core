@@ -1,0 +1,45 @@
+{
+  "order": ["G", "F", "E", "D", "C", "B", "A", "S", "SS", "SSS"],
+  "ranks": {
+    "G": {"xp": 0, "rep": 0, "trial": "", "trial_count": 0, "offers": []},
+    "F": {
+      "xp": 100,
+      "rep": 15,
+      "trial": "happy_exits",
+      "trial_count": 5,
+      "offers": ["spell_mana", "gentle_kills", "core_hp"]
+    },
+    "E": {
+      "xp": 300,
+      "rep": 25,
+      "trial": "",
+      "trial_count": 0,
+      "offers": ["gentle_kills", "core_hp", "lean_upkeep"]
+    },
+    "D": {
+      "xp": 700,
+      "rep": 35,
+      "trial": "survive_veteran",
+      "trial_count": 1,
+      "offers": ["spell_mana", "lean_upkeep", "core_hp"]
+    }
+  },
+  "upgrades": {
+    "spell_mana": {
+      "name": "Deep Siphon",
+      "desc": "Spells cast in the dungeon feed 25% more mana."
+    },
+    "gentle_kills": {
+      "name": "Quiet Graves",
+      "desc": "Each kill adds 30% less Danger."
+    },
+    "core_hp": {
+      "name": "Stone Heart",
+      "desc": "The core gains 20 maximum HP."
+    },
+    "lean_upkeep": {
+      "name": "Still Halls",
+      "desc": "Every trap and monster costs 1 less mana upkeep."
+    }
+  }
+}
