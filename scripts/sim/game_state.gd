@@ -15,6 +15,13 @@ var upgrades: Dictionary = {}
 var happy_exits: int = 0
 var veteran_survived: bool = false
 var starvation_days: int = 0
+var interest: int = 70
+var days_since_progress: int = 0
+var progress_today: bool = false
+var kills: int = 0
+var fled_count: int = 0
+var mana_per_day: int = 0
+var xp_per_day: int = 0
 var floors: Array = []
 var seed_value: int = 1
 var rng_state: int = 0
@@ -49,6 +56,13 @@ func new_run(run_seed: int) -> void:
 	happy_exits = 0
 	veteran_survived = false
 	starvation_days = 0
+	interest = int(Catalog.econ("starting_interest"))
+	days_since_progress = 0
+	progress_today = false
+	kills = 0
+	fled_count = 0
+	mana_per_day = 0
+	xp_per_day = 0
 	floors = [_floor_one()]
 	seed_value = run_seed
 	phase = "build"
@@ -60,7 +74,7 @@ func new_run(run_seed: int) -> void:
 	night = {}
 	rng.seed = run_seed
 	rng_state = rng.state
-	forecast = PartyFactory.forecast(reputation, danger, rng)
+	forecast = PartyFactory.forecast(reputation, danger, interest, rng)
 	_sync_rng()
 
 
@@ -160,6 +174,7 @@ func upgrade_content(floor: int, col: int, row: int) -> Dictionary:
 	spent_today += cost
 	cell["content"] = nxt
 	floors[floor]["cells"][Pathing.key(col, row)] = cell
+	progress_today = true
 	_sync_rng()
 	return {"ok": true, "cost": cost}
 
@@ -218,6 +233,7 @@ func buy_design(design_id: String) -> Dictionary:
 	owned[design_id] = true
 	if str(design.get("kind", "")) == "boss_upgrade":
 		boss_tier = int(design.get("tier", 2))
+	progress_today = true
 	_sync_rng()
 	return {"ok": true, "cost": cost}
 
@@ -287,12 +303,17 @@ func _run_night(visitors: int) -> Dictionary:
 			happy_exits += 1
 		if bool(result["veteran_survived"]):
 			veteran_survived = true
+		kills += int(result["kills"])
+		if str(result["outcome"]) == "fled":
+			fled_count += 1
 		events.append_array(result["events"])
 		reports.append({
 			"label": result["label"],
 			"outcome": result["outcome"],
 			"band": result["band"],
 			"raid": result["raid"],
+			"sheet": result["sheet"],
+			"visit_xp": result["visit_xp"],
 		})
 		if bool(result["core_destroyed"]):
 			destroyed = true
@@ -300,6 +321,13 @@ func _run_night(visitors: int) -> Dictionary:
 		rep_delta += int(Catalog.econ("empty_rep"))
 	if visitors == 0:
 		rep_delta += int(Catalog.econ("no_visitor_rep"))
+	var difficulty := Economy.dungeon_difficulty(floors, boss_tier)
+	var bonus := Economy.difficulty_bonus(difficulty)
+	mana_earned += int(bonus["mana"])
+	xp_earned += int(bonus["xp"])
+	danger_delta += int(bonus["danger"])
+	mana_earned = Economy.scale_income(mana_earned, interest)
+	xp_earned = Economy.scale_income(xp_earned, interest)
 	mana += mana_earned
 	core_xp += xp_earned
 	reputation = Economy.clamp_meter(reputation + rep_delta)
@@ -316,6 +344,10 @@ func _run_night(visitors: int) -> Dictionary:
 		"visitors": visitors,
 		"core_hp": core_hp,
 		"core_hp_before": core_before,
+		"difficulty": difficulty,
+		"bonus_mana": int(bonus["mana"]),
+		"bonus_xp": int(bonus["xp"]),
+		"bonus_danger": int(bonus["danger"]),
 	}
 	if destroyed or core_hp <= 0:
 		core_hp = 0
@@ -345,6 +377,7 @@ func continue_from_summary() -> Dictionary:
 func _dawn() -> Dictionary:
 	day += 1
 	core_hp = core_hp_max
+	_settle_interest()
 	var upkeep := Economy.total_upkeep(floors, int(upgrades.get("lean_upkeep", 0)))
 	mana = maxi(0, mana - upkeep)
 	var visitors := int(night.get("visitors", 0))
@@ -373,7 +406,7 @@ func _offer_or_build() -> Dictionary:
 		_sync_rng()
 		return {"ok": true, "phase": phase, "rank": pending_rank}
 	phase = "build"
-	forecast = PartyFactory.forecast(reputation, danger, rng)
+	forecast = PartyFactory.forecast(reputation, danger, interest, rng)
 	_sync_rng()
 	return {"ok": true, "phase": phase}
 
@@ -395,6 +428,7 @@ func choose_upgrade(upgrade_id: String) -> Dictionary:
 		v0_complete = true
 	pending_rank = ""
 	pending_offers = []
+	progress_today = true
 	return _offer_or_build()
 
 
@@ -435,6 +469,13 @@ func to_dict() -> Dictionary:
 		"happy_exits": happy_exits,
 		"veteran_survived": veteran_survived,
 		"starvation_days": starvation_days,
+		"interest": interest,
+		"days_since_progress": days_since_progress,
+		"progress_today": progress_today,
+		"kills": kills,
+		"fled_count": fled_count,
+		"mana_per_day": mana_per_day,
+		"xp_per_day": xp_per_day,
 		"floors": floors.duplicate(true),
 		"seed_value": seed_value,
 		"rng_state": str(rng_state),
@@ -465,6 +506,13 @@ func from_dict(data: Dictionary) -> void:
 	happy_exits = int(data.get("happy_exits", 0))
 	veteran_survived = bool(data.get("veteran_survived", false))
 	starvation_days = int(data.get("starvation_days", 0))
+	interest = int(data.get("interest", int(Catalog.econ("starting_interest"))))
+	days_since_progress = int(data.get("days_since_progress", 0))
+	progress_today = bool(data.get("progress_today", false))
+	kills = int(data.get("kills", 0))
+	fled_count = int(data.get("fled_count", 0))
+	mana_per_day = int(data.get("mana_per_day", 0))
+	xp_per_day = int(data.get("xp_per_day", 0))
 	floors = data.get("floors", [_floor_one()]).duplicate(true)
 	seed_value = int(data.get("seed_value", 1))
 	rng_state = int(str(data.get("rng_state", "0")))
@@ -478,6 +526,19 @@ func from_dict(data: Dictionary) -> void:
 	night = data.get("night", {}).duplicate(true)
 	rng.seed = seed_value
 	rng.state = rng_state
+
+
+func _settle_interest() -> void:
+	var came: Array = forecast if int(night.get("visitors", 0)) > 0 else []
+	var delta := Economy.interest_delta(Economy.dungeon_difficulty(floors, boss_tier), came, days_since_progress, progress_today)
+	interest = Economy.clamp_meter(interest + delta)
+	if progress_today:
+		days_since_progress = 0
+	else:
+		days_since_progress += 1
+	progress_today = false
+	mana_per_day = int(night.get("mana_earned", 0))
+	xp_per_day = int(night.get("xp_earned", 0))
 
 
 func _add_floor_two() -> void:

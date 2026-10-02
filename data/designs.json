@@ -42,7 +42,8 @@
       "lethal": true,
       "damage": 28,
       "fear": 14,
-      "blurb": "Lethal floor spikes. A kill raises Danger."
+      "blurb": "Lethal floor spikes. A kill raises Danger.",
+      "difficulty": 4
     },
     {
       "id": "spike_ii",
@@ -59,7 +60,8 @@
       "lethal": true,
       "damage": 42,
       "fear": 16,
-      "blurb": "Heavier spikes. Same upkeep, deeper wounds."
+      "blurb": "Heavier spikes. Same upkeep, deeper wounds.",
+      "difficulty": 6
     },
     {
       "id": "net",
@@ -76,7 +78,8 @@
       "damage": 0,
       "fear": 8,
       "slow": true,
-      "blurb": "Nonlethal. Slows a party and frays their nerve."
+      "blurb": "Nonlethal. Slows a party and frays their nerve.",
+      "difficulty": 2
     },
     {
       "id": "net_ii",
@@ -94,7 +97,8 @@
       "damage": 0,
       "fear": 12,
       "slow": true,
-      "blurb": "A tighter net. Still nonlethal."
+      "blurb": "A tighter net. Still nonlethal.",
+      "difficulty": 3
     },
     {
       "id": "glyph",
@@ -111,7 +115,8 @@
       "damage": 0,
       "fear": 3,
       "glyph": true,
-      "blurb": "Drains MP and forces casters to cast. Pays extra mana."
+      "blurb": "Drains MP and forces casters to cast. Pays extra mana.",
+      "difficulty": 3
     },
     {
       "id": "glyph_ii",
@@ -129,7 +134,8 @@
       "damage": 0,
       "fear": 4,
       "glyph": true,
-      "blurb": "A brighter glyph. Casters spend more."
+      "blurb": "A brighter glyph. Casters spend more.",
+      "difficulty": 5
     },
     {
       "id": "slime",
@@ -149,7 +155,8 @@
       "count_max": 2,
       "sat": 14,
       "loot": 8,
-      "blurb": "Weak and safe. A fair first fight."
+      "blurb": "Weak and safe. A fair first fight.",
+      "difficulty": 2
     },
     {
       "id": "slime_ii",
@@ -170,7 +177,8 @@
       "count_max": 2,
       "sat": 16,
       "loot": 10,
-      "blurb": "A thicker slime. Still the gentle option."
+      "blurb": "A thicker slime. Still the gentle option.",
+      "difficulty": 3
     },
     {
       "id": "skeleton",
@@ -190,7 +198,8 @@
       "count_max": 2,
       "sat": 16,
       "loot": 10,
-      "blurb": "A standard guard. Real danger, real XP."
+      "blurb": "A standard guard. Real danger, real XP.",
+      "difficulty": 4
     },
     {
       "id": "skeleton_ii",
@@ -211,7 +220,8 @@
       "count_max": 2,
       "sat": 18,
       "loot": 12,
-      "blurb": "Tier II bones. Placement 25, design 375."
+      "blurb": "Tier II bones. Placement 25, design 375.",
+      "difficulty": 6
     },
     {
       "id": "goblin",
@@ -231,7 +241,8 @@
       "count_max": 3,
       "sat": 16,
       "loot": 10,
-      "blurb": "Fast and fragile. They swing twice."
+      "blurb": "Fast and fragile. They swing twice.",
+      "difficulty": 5
     },
     {
       "id": "goblin_ii",
@@ -252,7 +263,8 @@
       "count_max": 3,
       "sat": 18,
       "loot": 12,
-      "blurb": "A meaner pack. Still quick."
+      "blurb": "A meaner pack. Still quick.",
+      "difficulty": 8
     },
     {
       "id": "golem",
@@ -272,7 +284,8 @@
       "count_max": 1,
       "sat": 18,
       "loot": 12,
-      "blurb": "A tier I tank. Parties earn the room."
+      "blurb": "A tier I tank. Parties earn the room.",
+      "difficulty": 7
     },
     {
       "id": "golem_ii",
@@ -293,7 +306,8 @@
       "count_max": 1,
       "sat": 20,
       "loot": 14,
-      "blurb": "The heaviest room guard in v0."
+      "blurb": "The heaviest room guard in v0.",
+      "difficulty": 10
     },
     {
       "id": "warden",
@@ -310,7 +324,8 @@
       "dmg": 14,
       "fear": 14,
       "attacks": 1,
-      "blurb": "The boss above the core. Owned from the start."
+      "blurb": "The boss above the core. Owned from the start.",
+      "difficulty": 8
     },
     {
       "id": "warden_ii",
@@ -328,7 +343,8 @@
       "dmg": 22,
       "fear": 14,
       "attacks": 1,
-      "blurb": "One-time boss upgrade. No placement cost."
+      "blurb": "One-time boss upgrade. No placement cost.",
+      "difficulty": 12
     },
     {
       "id": "floor_2",

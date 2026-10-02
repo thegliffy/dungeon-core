@@ -16,6 +16,7 @@ var hud_rep: Label
 var hud_danger: Label
 var xp_bar: ProgressBar
 var forecast_label: Label
+var stats_button: Button
 var toast: Label
 var hint: Label
 var card_window: Control
@@ -127,6 +128,10 @@ func _build_ui() -> void:
 	floor_row = HBoxContainer.new()
 	floor_row.add_theme_constant_override("separation", 6)
 	fore_row.add_child(floor_row)
+	stats_button = _gold_button("Stats")
+	stats_button.custom_minimum_size = Vector2(96, 30)
+	stats_button.add_theme_font_size_override("font_size", 14)
+	fore_row.add_child(stats_button)
 
 	var host := Control.new()
 	host.name = "GridHost"
@@ -333,6 +338,10 @@ func _input(event: InputEvent) -> void:
 		press_last = drag.position
 		if screens_ui._shop.visible:
 			screens_ui.scroll_shop(drag.relative.y)
+		elif screens_ui._board.visible:
+			screens_ui.scroll_board(drag.relative.y)
+		elif screens_ui._summary.visible:
+			screens_ui.scroll_summary(drag.relative.y)
 		elif _over_cards(drag.position) and Game.state.phase == "build":
 			_scroll_cards(drag.relative.x)
 		get_viewport().set_input_as_handled()
@@ -346,6 +355,12 @@ func _tap(point: Vector2) -> void:
 	if act == "block" or screens_ui.any_modal():
 		if screens_ui._radial.visible and act == "block":
 			screens_ui.hide_radial()
+		return
+	if _hit_button(stats_button, point):
+		screens_ui.show_dungeon(Game.state)
+		return
+	if forecast_label.get_global_rect().has_point(point):
+		screens_ui.show_forecast(Game.state)
 		return
 	if Game.state.phase == "visit":
 		_tap_visit(point)
@@ -387,10 +402,15 @@ func _tap_visit(point: Vector2) -> void:
 		return
 	if _hit_button(speed_buttons["1×"], point):
 		play_speed = 1.0
-	elif _hit_button(speed_buttons["2×"], point):
+		return
+	if _hit_button(speed_buttons["2×"], point):
 		play_speed = 2.0
-	elif _hit_button(speed_buttons["4×"], point):
+		return
+	if _hit_button(speed_buttons["4×"], point):
 		play_speed = 4.0
+		return
+	if grid.token_at_global(point) >= 0:
+		_show_live_sheet()
 
 
 func _dispatch(act: String) -> void:
@@ -412,6 +432,8 @@ func _dispatch(act: String) -> void:
 		_sync(true)
 	elif act == "info_close":
 		screens_ui.hide_info()
+	elif act == "board_close":
+		screens_ui.hide_board()
 	elif act == "slot_cancel":
 		screens_ui.hide_slot()
 	elif act.begins_with("slot:"):
@@ -531,7 +553,13 @@ func _mark_move_targets() -> void:
 
 
 func _long_press(point: Vector2) -> void:
-	if screens_ui.any_modal() or Game.state.phase != "build":
+	if screens_ui.any_modal():
+		return
+	if Game.state.phase == "visit":
+		if grid.token_at_global(point) >= 0:
+			_show_live_sheet()
+		return
+	if Game.state.phase != "build":
 		return
 	var cell: Vector2i = grid.cell_at_global(point)
 	if cell.x < 0:
@@ -618,19 +646,24 @@ func _sync(force_phase: bool) -> void:
 	var gates := state.can_open_gates()
 	var quiet := Economy.starvation_warning(state.starvation_days)
 	var watch := Economy.danger_warning(state.danger)
+	var hype := Economy.interest_warning(state.interest)
 	rest_button.visible = state.phase == "build" and state.starvation_days > 0
+	var base := str(gates.reason)
 	if gates.ok:
 		gates_button.text = "Open the Gates"
-		hint.text = "No timer. Upkeep %d, dawn +%d." % [Economy.total_upkeep(state.floors, int(state.upgrades.get("lean_upkeep", 0))), int(Catalog.econ("daily_trickle"))]
+		base = "No timer. Upkeep %d, dawn +%d." % [Economy.total_upkeep(state.floors, int(state.upgrades.get("lean_upkeep", 0))), int(Catalog.econ("daily_trickle"))]
 	else:
 		gates_button.text = "End the day"
-		hint.text = str(gates.reason)
-	if quiet != "":
+	if selected_id != "":
+		hint.text = "Selected %s. Tap a cell, or the card again to cancel." % Catalog.design(selected_id).get("name", selected_id)
+	elif quiet != "":
 		hint.text = quiet
 	elif watch != "":
 		hint.text = watch
-	if selected_id != "":
-		hint.text = "Selected %s. Tap a cell, or the card again to cancel." % Catalog.design(selected_id).get("name", selected_id)
+	elif hype != "":
+		hint.text = hype
+	else:
+		hint.text = base
 	build_tray.visible = state.phase == "build"
 	visit_tray.visible = state.phase == "visit"
 	if force_phase or state.phase != shown_phase:
@@ -644,6 +677,7 @@ func _enter_phase(phase: String) -> void:
 	screens_ui.hide_info()
 	screens_ui.hide_slot()
 	screens_ui.hide_radial()
+	screens_ui.hide_board()
 	screens_ui._summary.visible = false
 	screens_ui._rank.visible = false
 	screens_ui._fail.visible = false
@@ -718,9 +752,23 @@ func _forecast_text(state: GameState) -> String:
 		if members.is_empty():
 			continue
 		var lead: Dictionary = members[0]
-		var tag := "RAID " if bool(party.get("raid", false)) else ""
-		bits.append("%s%s %s ×%d" % [tag, str(party.get("band", "")), str(lead.get("cls", "")), members.size()])
+		var group: Dictionary = party
+		var level := int(group.get("level", Economy.band_level(str(group.get("band", "novice")))))
+		var tag := "RAID " if bool(group.get("raid", false)) else ""
+		bits.append("%sLv%d %s %s ×%d" % [tag, level, str(group.get("band", "")), str(lead.get("cls", "")), members.size()])
 	return prefix + "Tonight: " + ", ".join(bits)
+
+
+func _show_live_sheet() -> void:
+	var events: Array = Game.state.night.get("events", [])
+	var index := play_index - 1
+	if index < 0 or index >= events.size():
+		return
+	var event: Dictionary = events[index]
+	if not event.has("sheet"):
+		return
+	var sheet: Dictionary = event["sheet"]
+	screens_ui.show_sheet(sheet)
 
 
 func _rebuild_cards(state: GameState) -> void:
@@ -938,6 +986,17 @@ func _screenshots() -> void:
 	_sync(true)
 	_layout_grid()
 	await _capture(dir.path_join("01-build.png"))
+	screens_ui.show_dungeon(Game.state)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _capture(dir.path_join("04-stats.png"))
+	screens_ui.hide_board()
+	screens_ui.show_forecast(Game.state)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _capture(dir.path_join("05-party.png"))
+	screens_ui.hide_board()
+	await get_tree().process_frame
 	if _apply(Game.state.open_gates()):
 		_begin_playback()
 		for _i in 8:
@@ -947,7 +1006,15 @@ func _screenshots() -> void:
 			play_wait = 0.0
 		await get_tree().process_frame
 		await _capture(dir.path_join("02-night.png"))
+		_show_live_sheet()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await _capture(dir.path_join("06-night-party.png"))
+		screens_ui.hide_board()
 		_finish_playback()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await _capture(dir.path_join("07-summary.png"))
 	screens_ui._summary.visible = false
 	shown_phase = Game.state.phase
 	screens_ui.show_shop(Game.state)

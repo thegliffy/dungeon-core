@@ -67,6 +67,7 @@ static func simulate(floors: Array, party_in: Dictionary, rng: RandomNumberGener
 			var kind := str(cell.get("kind", ""))
 			var content := str(cell.get("content", ""))
 			if kind == "hallway" and content != "":
+				_grant_visit_xp(party, int(Catalog.econ("visit_xp_trap")))
 				var trap_result := _resolve_trap(floors, party, pos, content, rng, siphon, gentle, known_deadly)
 				mana += int(trap_result["mana"])
 				xp += int(trap_result["xp"])
@@ -96,6 +97,7 @@ static func simulate(floors: Array, party_in: Dictionary, rng: RandomNumberGener
 					cleared[_id(pos)] = true
 					var design := Catalog.design(content)
 					party["satisfaction"] = int(party["satisfaction"]) + int(design.get("sat", 10)) + int(design.get("loot", 6))
+					_grant_visit_xp(party, int(Catalog.econ("visit_xp_clear")))
 					_emit(events, party, pos, "loot", 0.35, "The party cleared the %s room." % design.get("name", "monster"), 0)
 				if _living(party).is_empty():
 					outcome = "dead"
@@ -116,6 +118,7 @@ static func simulate(floors: Array, party_in: Dictionary, rng: RandomNumberGener
 				danger += int(boss["danger"])
 				kills += int(boss["kills"])
 				events.append_array(boss["events"])
+				_grant_visit_xp(party, int(Catalog.econ("visit_xp_boss")))
 				if bool(boss["win"]) and not _living(party).is_empty():
 					var assault := _assault_core(party, pos, core_hp, rng, siphon, gentle)
 					mana += int(assault["mana"])
@@ -159,6 +162,7 @@ static func simulate(floors: Array, party_in: Dictionary, rng: RandomNumberGener
 			rep += int(Catalog.econ("flee_bored_rep"))
 	xp += Economy.xp_from_mana(mana)
 	var veteran := str(party.get("band", "")) == "veteran" or bool(party.get("raid", false))
+	_sync_mood(party)
 	return {
 		"events": events,
 		"outcome": outcome,
@@ -176,6 +180,8 @@ static func simulate(floors: Array, party_in: Dictionary, rng: RandomNumberGener
 		"raid": bool(party.get("raid", false)),
 		"repelled": repelled,
 		"saw_boss": saw_boss,
+		"visit_xp": int(party.get("visit_xp", 0)),
+		"sheet": Economy.party_sheet(party),
 	}
 
 
@@ -501,7 +507,32 @@ static func _tokens(party: Dictionary) -> Array:
 	return tokens
 
 
+static func _grant_visit_xp(party: Dictionary, amount: int) -> void:
+	if amount <= 0:
+		return
+	party["visit_xp"] = int(party.get("visit_xp", 0)) + amount
+	var living := _living(party)
+	if living.is_empty():
+		return
+	var share := int(amount / living.size())
+	var remainder := amount - share * living.size()
+	for i in living.size():
+		var member: Dictionary = living[i]
+		var add := share
+		if i == 0:
+			add += remainder
+		member["visit_xp"] = int(member.get("visit_xp", 0)) + add
+
+
+static func _sync_mood(party: Dictionary) -> void:
+	for member in party["members"]:
+		var person: Dictionary = member
+		person["satisfaction"] = int(party.get("satisfaction", 0))
+		person["fear"] = int(party.get("fear", 0))
+
+
 static func _emit(events: Array, party: Dictionary, pos: Vector3i, type: String, pause: float, text: String, mana: int, core_hp: int = -1) -> void:
+	_sync_mood(party)
 	var event := {
 		"type": type,
 		"floor": pos.x,
@@ -511,6 +542,7 @@ static func _emit(events: Array, party: Dictionary, pos: Vector3i, type: String,
 		"text": text,
 		"mana": mana,
 		"tokens": _tokens(party),
+		"sheet": Economy.party_sheet(party),
 	}
 	if core_hp >= 0:
 		event["core_hp"] = core_hp

@@ -15,6 +15,7 @@ func _init() -> void:
 		"res://tests/test_trials.gd",
 		"res://tests/test_fails.gd",
 		"res://tests/test_save.gd",
+		"res://tests/test_pressure.gd",
 	]
 	for path in files:
 		var script = load(path)

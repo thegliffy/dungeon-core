@@ -22,6 +22,22 @@ func cell_center_global(col: int, row: int) -> Vector2:
 	return get_global_transform() * local
 
 
+func token_at_global(point: Vector2) -> int:
+	var local: Vector2 = get_global_transform().affine_inverse() * point
+	var best := -1
+	var best_d := 28.0
+	for i in tokens.size():
+		var token: Dictionary = tokens[i]
+		if int(token["floor"]) != floor_index:
+			continue
+		var at: Vector2 = token["pos"]
+		var dist := local.distance_to(at)
+		if dist <= best_d:
+			best = i
+			best_d = dist
+	return best
+
+
 func cell_at_global(point: Vector2) -> Vector2i:
 	var local: Vector2 = get_global_transform().affine_inverse() * point
 	var col := int(floor(local.x / float(TILE)))

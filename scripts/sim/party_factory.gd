@@ -2,7 +2,7 @@ extends RefCounted
 class_name PartyFactory
 
 
-static func forecast(reputation: int, danger: int, rng: RandomNumberGenerator) -> Array:
+static func forecast(reputation: int, danger: int, interest: int, rng: RandomNumberGenerator) -> Array:
 	var parties: Array = []
 	var heads := 0
 	var cap := int(Catalog.econ("max_adventurers"))
@@ -13,7 +13,8 @@ static func forecast(reputation: int, danger: int, rng: RandomNumberGenerator) -
 	var slots := Economy.party_slots(reputation)
 	if danger >= int(Catalog.econ("danger_raid")):
 		slots = maxi(0, slots - 1)
-	elif slots == 0 and danger < 30:
+	slots = maxi(0, slots - Economy.interest_slot_penalty(interest))
+	if slots == 0 and danger < 30:
 		var num := int(Catalog.econ("pity_chance_num"))
 		var den := int(Catalog.econ("pity_chance_den"))
 		if rng.randi_range(1, den) <= num:
@@ -25,7 +26,7 @@ static func forecast(reputation: int, danger: int, rng: RandomNumberGenerator) -
 			size = cap - heads
 		if size < 1:
 			break
-		var level := _level_for(band_name, rng)
+		var level := Economy.soften_band(_level_for(band_name, rng), interest)
 		parties.append(make_party(rng, level, size, false))
 		heads += size
 	return parties
@@ -35,29 +36,42 @@ static func make_party(rng: RandomNumberGenerator, band: String, size: int, raid
 	var classes: Dictionary = Catalog.adventurers["classes"]
 	var names: Array = Catalog.adventurers["names"].duplicate()
 	_shuffle(names, rng)
+	var courage_table: Dictionary = Catalog.adventurers["courage"]
+	var courage := int(courage_table["raid"] if raid else courage_table[band])
+	var band_i := 0 if band == "novice" else (1 if band == "seasoned" else 2)
+	var level := band_i + 1
 	var members: Array = []
 	var greed_sum := 0
 	for i in size:
 		var cls := _class_for(band, rng, raid, i)
 		var spec: Dictionary = classes[cls]
-		var band_i := 0 if band == "novice" else (1 if band == "seasoned" else 2)
 		var hp: int = spec["hp"][band_i]
 		var mp: int = spec["mp"][band_i]
 		var dmg: int = spec["dmg"][band_i]
+		var defense: int = spec["def"][band_i]
+		var spell: int = spec["spell"][band_i]
+		var greed := int(Catalog.adventurers["greed"][cls])
 		var name: String = names[i % names.size()]
 		members.append({
 			"name": name,
 			"cls": cls,
 			"band": band,
+			"level": level,
 			"hp": hp,
 			"hp_max": hp,
 			"mp": mp,
 			"mp_max": mp,
 			"dmg": dmg,
+			"atk": dmg,
+			"def": defense,
+			"spell": spell,
+			"greed": greed,
+			"courage": courage,
+			"satisfaction": 0,
+			"fear": 0,
+			"visit_xp": 0,
 		})
-		greed_sum += int(Catalog.adventurers["greed"][cls])
-	var courage_table: Dictionary = Catalog.adventurers["courage"]
-	var courage := int(courage_table["raid"] if raid else courage_table[band])
+		greed_sum += greed
 	var lead: Dictionary = members[0]
 	var label := "%s the %s" % [lead["name"], classes[lead["cls"]]["title"]]
 	if members.size() > 1:
@@ -65,11 +79,13 @@ static func make_party(rng: RandomNumberGenerator, band: String, size: int, raid
 	return {
 		"members": members,
 		"band": band,
+		"level": level,
 		"raid": raid,
 		"courage": courage,
 		"greed": int(greed_sum / float(maxi(1, members.size()))),
 		"satisfaction": 0,
 		"fear": 0,
+		"visit_xp": 0,
 		"label": label,
 	}
 

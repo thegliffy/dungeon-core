@@ -14,6 +14,13 @@ var _fail: Control
 var _info: Control
 var _slot: Control
 var _radial: Control
+var _board: Control
+var board_offset: float = 0.0
+var board_content: Control
+var board_window: Control
+var summary_offset: float = 0.0
+var summary_content: Control
+var summary_window: Control
 
 
 func _ready() -> void:
@@ -26,13 +33,14 @@ func _ready() -> void:
 	_info = _full()
 	_slot = _full()
 	_radial = _full()
-	for layer in [_shop, _summary, _rank, _fail, _info, _slot, _radial]:
+	_board = _full()
+	for layer in [_shop, _summary, _rank, _fail, _info, _slot, _radial, _board]:
 		layer.visible = false
 		add_child(layer)
 
 
 func hit(point: Vector2) -> String:
-	for layer in [_radial, _slot, _info, _fail, _rank, _summary, _shop]:
+	for layer in [_radial, _slot, _info, _board, _fail, _rank, _summary, _shop]:
 		if not layer.visible:
 			continue
 		for i in range(hotspots.size() - 1, -1, -1):
@@ -98,48 +106,147 @@ func show_summary(state: GameState) -> void:
 	_clear_layer(_summary)
 	var dim := _dim(_summary)
 	var panel := _panel(dim, 36)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(640, 860)
-	panel.position = Vector2(40, 160)
-	panel.size = Vector2(640, 900)
+	panel.position = Vector2(28, 72)
+	panel.size = Vector2(664, 1120)
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	box.add_theme_constant_override("separation", 8)
 	panel.add_child(box)
 	var night: Dictionary = state.night
 	box.add_child(_title("Day %d summary" % maxi(1, state.day - 1)))
-	box.add_child(_label("Mana from visitors  +%d" % int(night.get("mana_earned", 0)), 20, Color("f0c14a")))
-	box.add_child(_label("Mana spent building  -%d" % int(night.get("spent", 0)), 20, Color("f4ecdc")))
-	box.add_child(_label("Core XP  +%d   (total %d)" % [int(night.get("xp_earned", 0)), state.core_xp], 20, Color("c9a6ff")))
-	box.add_child(_label("Reputation  %+d    now %d" % [int(night.get("rep_delta", 0)), state.reputation], 20, Color("7dcea0")))
-	box.add_child(_label("Danger  %+d    now %d %s" % [int(night.get("danger_delta", 0)), state.danger, Economy.danger_band(state.danger)], 20, Color("e07070")))
+	var lines: PackedStringArray = []
+	lines.append("Mana this night  +%d" % int(night.get("mana_earned", 0)))
+	lines.append("Mana spent building  -%d" % int(night.get("spent", 0)))
+	lines.append("Core XP  +%d   (total %d)" % [int(night.get("xp_earned", 0)), state.core_xp])
+	lines.append("Reputation  %+d    now %d" % [int(night.get("rep_delta", 0)), state.reputation])
+	lines.append("Danger  %+d    now %d %s" % [int(night.get("danger_delta", 0)), state.danger, Economy.danger_band(state.danger)])
+	lines.append("Interest  %d" % state.interest)
+	lines.append("Difficulty %d paid +%d mana, +%d XP, +%d Danger before any Interest cut." % [int(night.get("difficulty", 0)), int(night.get("bonus_mana", 0)), int(night.get("bonus_xp", 0)), int(night.get("bonus_danger", 0))])
 	var upkeep := Economy.total_upkeep(state.floors, int(state.upgrades.get("lean_upkeep", 0)))
-	box.add_child(_label("Dawn upkeep %d, then +%d trickle." % [upkeep, int(Catalog.econ("daily_trickle"))], 16, Color("b3a394")))
+	lines.append("Dawn upkeep %d, then +%d trickle." % [upkeep, int(Catalog.econ("daily_trickle"))])
 	var quiet := Economy.starvation_warning(state.starvation_days)
 	var after_upkeep := maxi(0, state.mana - upkeep)
 	if int(night.get("visitors", 0)) == 0 and after_upkeep == 0:
-		var next_days := state.starvation_days + 1
-		quiet = Economy.starvation_warning(next_days)
+		quiet = Economy.starvation_warning(state.starvation_days + 1)
 	if quiet != "":
-		box.add_child(_label(quiet, 16, Color("f0c14a")))
+		lines.append(quiet)
 	var watch := Economy.danger_warning(state.danger)
 	if watch != "":
-		box.add_child(_label(watch, 16, Color("e07070")))
-	box.add_child(_label("Parties", 18, Color("f0c14a")))
+		lines.append(watch)
+	var hype := Economy.interest_warning(state.interest)
+	if hype != "":
+		lines.append(hype)
+	lines.append("Parties")
 	var reports: Array = night.get("reports", [])
 	if reports.is_empty():
-		box.add_child(_label("Nobody came.", 18, Color("f4ecdc")))
+		lines.append("Nobody came.")
 	for report in reports:
-		var outcome := str(report.get("outcome", ""))
+		var entry: Dictionary = report
+		var outcome := str(entry.get("outcome", ""))
 		var word := "left happy" if outcome == "happy" else ("died" if outcome == "dead" else "fled")
-		var line := "%s %s" % [report.get("label", "A party"), word]
-		if bool(report.get("raid", false)):
-			line = "Guild raid · " + line
-		box.add_child(_label(line, 18, Color("f4ecdc")))
+		lines.append("%s — %s" % [entry.get("label", "A party"), word])
+		if entry.has("sheet"):
+			var sheet: Dictionary = entry["sheet"]
+			lines.append(Economy.party_block(sheet))
+	summary_window = Control.new()
+	summary_window.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	summary_window.clip_contents = true
+	summary_window.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(summary_window)
+	summary_content = VBoxContainer.new()
+	summary_content.add_theme_constant_override("separation", 6)
+	summary_window.add_child(summary_content)
+	summary_offset = 0.0
+	for line in lines:
+		summary_content.add_child(_label(line, 18, Color("f4ecdc")))
 	var next := _button("Continue", "summary_continue")
 	box.add_child(next)
 	_hot(next, "summary_continue")
 	_summary.visible = true
+	call_deferred("_fit_summary")
+
+
+func show_forecast(state: GameState) -> void:
+	var lines: PackedStringArray = []
+	if state.forecast.is_empty():
+		lines.append("Nobody is coming tonight.")
+	for party in state.forecast:
+		var group: Dictionary = party
+		lines.append(Economy.party_block(group))
+		lines.append("")
+	show_board("Tonight", lines)
+
+
+func show_dungeon(state: GameState) -> void:
+	var difficulty := Economy.dungeon_difficulty(state.floors, state.boss_tier)
+	var lines: PackedStringArray = []
+	lines.append("Difficulty  %d" % difficulty)
+	lines.append("Mana / day  %d" % state.mana_per_day)
+	lines.append("Core XP / day  %d" % state.xp_per_day)
+	lines.append("Danger  %d   %s" % [state.danger, Economy.danger_band(state.danger)])
+	lines.append("Reputation  %d" % state.reputation)
+	lines.append("Interest  %d" % state.interest)
+	lines.append("Kills  %d" % state.kills)
+	lines.append("Happy exits  %d" % state.happy_exits)
+	lines.append("Fled  %d" % state.fled_count)
+	lines.append(Economy.fit_note(difficulty, state.forecast))
+	var watch := Economy.danger_warning(state.danger)
+	if watch != "":
+		lines.append(watch)
+	var hype := Economy.interest_warning(state.interest)
+	if hype != "":
+		lines.append(hype)
+	lines.append("Keep difficulty near the visitors' level. Too easy fades Interest. Too hard raises Danger toward a raid.")
+	show_board("Dungeon", lines)
+
+
+func show_sheet(sheet: Dictionary) -> void:
+	show_board(str(sheet.get("label", "Party")), PackedStringArray([Economy.party_block(sheet)]))
+
+
+func show_board(title: String, lines: PackedStringArray) -> void:
+	_clear_layer(_board)
+	var dim := _dim(_board)
+	var panel := _panel(dim, 36)
+	panel.position = Vector2(28, 80)
+	panel.size = Vector2(664, 1080)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.add_theme_constant_override("separation", 8)
+	panel.add_child(box)
+	box.add_child(_title(title))
+	var close := _button("Close", "board_close")
+	box.add_child(close)
+	_hot(close, "board_close")
+	board_window = Control.new()
+	board_window.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	board_window.clip_contents = true
+	board_window.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(board_window)
+	board_content = VBoxContainer.new()
+	board_content.add_theme_constant_override("separation", 8)
+	board_window.add_child(board_content)
+	board_offset = 0.0
+	for line in lines:
+		if line == "":
+			continue
+		board_content.add_child(_label(line, 18, Color("f4ecdc")))
+	_board.visible = true
+	call_deferred("_fit_board")
+
+
+func hide_board() -> void:
+	_board.visible = false
+
+
+func scroll_board(delta_y: float) -> void:
+	_scroll_pane(board_content, board_window, board_offset, delta_y)
+	board_offset = board_content.position.y if board_content != null else 0.0
+
+
+func scroll_summary(delta_y: float) -> void:
+	_scroll_pane(summary_content, summary_window, summary_offset, delta_y)
+	summary_offset = summary_content.position.y if summary_content != null else 0.0
 
 
 func show_rank(state: GameState) -> void:
@@ -265,7 +372,44 @@ func hide_radial() -> void:
 
 
 func any_modal() -> bool:
-	return _shop.visible or _summary.visible or _rank.visible or _fail.visible or _info.visible or _slot.visible or _radial.visible
+	return _shop.visible or _summary.visible or _rank.visible or _fail.visible or _info.visible or _slot.visible or _radial.visible or _board.visible
+
+
+func _fit_board() -> void:
+	_fit_lines(board_content, board_window)
+
+
+func _fit_summary() -> void:
+	_fit_lines(summary_content, summary_window)
+
+
+func _fit_lines(content: Control, window: Control) -> void:
+	if content == null or window == null:
+		return
+	var width: float = window.size.x
+	if width < 10.0:
+		width = 600.0
+	var height := 8.0
+	for child in content.get_children():
+		child.size.x = width
+		if child is Label:
+			var label := child as Label
+			var rows := maxi(1, label.text.split("\n").size())
+			var row_h := 26.0
+			label.custom_minimum_size = Vector2(width, row_h * float(rows))
+			height += row_h * float(rows) + 8.0
+		else:
+			height += 40.0
+	content.size = Vector2(width, height)
+	content.custom_minimum_size = Vector2(width, height)
+	content.position.y = 0.0
+
+
+func _scroll_pane(content: Control, window: Control, offset: float, delta_y: float) -> void:
+	if content == null or window == null:
+		return
+	var next := clampf(offset + delta_y, -maxf(0.0, content.size.y - window.size.y), 0.0)
+	content.position.y = next
 
 
 func _fit_shop() -> void:

@@ -89,12 +89,12 @@ func _tray_and_cap() -> void:
 	check(not tray.has("net") and not tray.has("skeleton") and not tray.has("warden"), "unowned and non-placeable designs stay out")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9
-	var calm: Array = PartyFactory.forecast(100, 80, rng)
+	var calm: Array = PartyFactory.forecast(100, 80, 70, rng)
 	for party in calm:
 		check(not bool(party.get("raid", false)), "danger 80 warns, it does not call a raid")
 	check(Economy.danger_band(80) == "watched", "high danger is a warning band")
 	check(Economy.danger_warning(80) != "", "the watched band has a warning")
-	var parties: Array = PartyFactory.forecast(100, int(Catalog.econ("danger_raid")), rng)
+	var parties: Array = PartyFactory.forecast(100, int(Catalog.econ("danger_raid")), 70, rng)
 	var heads := 0
 	var saw_raid := false
 	for party in parties:
