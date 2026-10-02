@@ -7,6 +7,11 @@
   "bands": ["novice", "seasoned", "veteran"],
   "courage": {"novice": 34, "seasoned": 50, "veteran": 66, "raid": 100},
   "greed": {"warrior": 35, "mage": 45, "rogue": 72},
+  "auras": {
+    "warrior": {},
+    "mage": {},
+    "rogue": {"trap_avoid": 22, "trap_disarm": 10}
+  },
   "names": ["Mira", "Bram", "Sera", "Otto", "Lira", "Cass", "Ned", "Vesper", "Hale", "Pim", "Juno", "Tor", "Nia", "Quill", "Eda", "Moss", "Ryn", "Ivo", "Tess", "Galen", "Bramble", "Sybil"],
   "spells": ["Arc Bolt", "Mend", "Hex", "Stone Skin", "Spark", "Ward"]
 }

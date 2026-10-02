@@ -9,6 +9,7 @@ static var upgrades: Dictionary = {}
 static var economy: Dictionary = {}
 static var adventurers: Dictionary = {}
 static var upgrade_of: Dictionary = {}
+static var gear: Array = []
 static var loaded: bool = false
 
 
@@ -31,6 +32,8 @@ static func load_all() -> void:
 	upgrades = rank_doc["upgrades"]
 	economy = _read("res://data/economy.json")
 	adventurers = _read("res://data/adventurers.json")
+	var gear_doc: Dictionary = _read("res://data/gear.json")
+	gear = gear_doc.get("items", [])
 	loaded = true
 
 

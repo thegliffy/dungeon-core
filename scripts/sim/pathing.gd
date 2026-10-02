@@ -4,6 +4,11 @@ class_name Pathing
 const COLS := 5
 const ROWS := 10
 const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+const BOSS_COL := 1
+const BOSS_ROW := 7
+const BLOCK := 2
+const CORE_COL := 2
+const CORE_ROW := 9
 
 
 static func key(col: int, row: int) -> String:
@@ -28,29 +33,96 @@ static func is_network(kind: String) -> bool:
 	return is_walkable(kind)
 
 
+static func anchor_of(floors: Array, floor: int, col: int, row: int) -> Vector3i:
+	var cell := cell_of(floors, floor, col, row)
+	if cell.is_empty() or int(cell.get("span", 1)) <= 1:
+		return Vector3i(floor, col, row)
+	return Vector3i(floor, int(cell.get("anchor_col", col)), int(cell.get("anchor_row", row)))
+
+
+static func stair_anchor(floors: Array, floor: int) -> Vector3i:
+	if floor < 0 or floor >= floors.size():
+		return Vector3i(-1, -1, -1)
+	var cells: Dictionary = floors[floor]["cells"]
+	for id in cells.keys():
+		if str(cells[id].get("kind", "")) != "stairs":
+			continue
+		var bits: PackedStringArray = str(id).split(",")
+		return anchor_of(floors, floor, int(bits[0]), int(bits[1]))
+	return Vector3i(-1, -1, -1)
+
+
 static func neighbors(floors: Array, floor: int, col: int, row: int) -> Array:
+	var origin := anchor_of(floors, floor, col, row)
+	var here := cell_of(floors, origin.x, origin.y, origin.z)
+	if here.is_empty() or not is_walkable(str(here.get("kind", ""))):
+		return []
+	var span := maxi(1, int(here.get("span", 1)))
+	var ac := origin.y
+	var ar := origin.z
 	var found: Array = []
-	var here := cell_of(floors, floor, col, row)
-	if here.is_empty():
-		return found
-	for dir in DIRS:
-		var nc: int = col + int(dir.x)
-		var nr: int = row + int(dir.y)
-		if nc < 0 or nr < 0 or nc >= COLS or nr >= ROWS:
-			continue
-		var nxt := cell_of(floors, floor, nc, nr)
-		if nxt.is_empty() or not is_walkable(str(nxt.get("kind", ""))):
-			continue
-		found.append(Vector3i(floor, nc, nr))
-	if str(here.get("kind", "")) == "stairs" and floor + 1 < floors.size():
-		var landing := cell_of(floors, floor + 1, 2, 0)
+	var seen := {}
+	for dc in span:
+		for dr in span:
+			var c := ac + dc
+			var r := ar + dr
+			for dir in DIRS:
+				var nc: int = c + int(dir.x)
+				var nr: int = r + int(dir.y)
+				if nc < 0 or nr < 0 or nc >= COLS or nr >= ROWS:
+					continue
+				if nc >= ac and nc < ac + span and nr >= ar and nr < ar + span:
+					continue
+				var nxt := cell_of(floors, origin.x, nc, nr)
+				if nxt.is_empty() or not is_walkable(str(nxt.get("kind", ""))):
+					continue
+				var node := anchor_of(floors, origin.x, nc, nr)
+				var nid := _id(node)
+				if node == origin or seen.has(nid):
+					continue
+				seen[nid] = true
+				found.append(node)
+	var kind := str(here.get("kind", ""))
+	if kind == "stairs" and origin.x + 1 < floors.size():
+		var landing := cell_of(floors, origin.x + 1, 2, 0)
 		if str(landing.get("kind", "")) == "landing":
-			found.append(Vector3i(floor + 1, 2, 0))
-	if str(here.get("kind", "")) == "landing" and floor > 0:
-		var stairs := cell_of(floors, floor - 1, 2, 8)
-		if str(stairs.get("kind", "")) == "stairs":
-			found.append(Vector3i(floor - 1, 2, 8))
+			var below := Vector3i(origin.x + 1, 2, 0)
+			if not seen.has(_id(below)):
+				found.append(below)
+	if kind == "landing" and origin.x > 0:
+		var stair := stair_anchor(floors, origin.x - 1)
+		if stair.x >= 0 and not seen.has(_id(stair)):
+			found.append(stair)
 	return found
+
+
+static func footprint_problem(floors: Array, floor: int, col: int, row: int, span: int, ignore: Vector3i = Vector3i(-99, -99, -99)) -> String:
+	if span < 1:
+		span = 1
+	if floor < 0 or floor >= floors.size() or col < 0 or row < 0 or col + span > COLS or row + span > ROWS:
+		return "That footprint leaves the floor."
+	var touches := false
+	for dc in span:
+		for dr in span:
+			var c := col + dc
+			var r := row + dr
+			var occ := cell_of(floors, floor, c, r)
+			if not occ.is_empty() and anchor_of(floors, floor, c, r) != ignore:
+				return "The footprint is blocked."
+			for dir in DIRS:
+				var nc: int = c + int(dir.x)
+				var nr: int = r + int(dir.y)
+				if nc >= col and nc < col + span and nr >= row and nr < row + span:
+					continue
+				var nxt := cell_of(floors, floor, nc, nr)
+				if nxt.is_empty() or not is_network(str(nxt.get("kind", ""))):
+					continue
+				if anchor_of(floors, floor, nc, nr) == ignore:
+					continue
+				touches = true
+	if not touches:
+		return "Tiles must touch the entrance network."
+	return ""
 
 
 static func boss_cell(floors: Array) -> Vector3i:
@@ -59,7 +131,7 @@ static func boss_cell(floors: Array) -> Vector3i:
 		for id in cells.keys():
 			if str(cells[id].get("kind", "")) == "boss":
 				var bits: PackedStringArray = str(id).split(",")
-				return Vector3i(floor, int(bits[0]), int(bits[1]))
+				return anchor_of(floors, floor, int(bits[0]), int(bits[1]))
 	return Vector3i(-1, -1, -1)
 
 

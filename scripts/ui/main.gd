@@ -1,6 +1,6 @@
 extends Control
 
-const HUD_H := 122
+const HUD_H := 168
 const FORE_H := 36
 const TRAY_H := 188
 
@@ -20,6 +20,7 @@ var mote_button: Button
 var xp_bar: ProgressBar
 var forecast_label: Label
 var stats_button: Button
+var hoard_button: Button
 var toast: Label
 var hint: Label
 var card_window: Control
@@ -130,6 +131,14 @@ func _build_ui() -> void:
 	mote_button.custom_minimum_size = Vector2(96, 30)
 	mote_button.add_theme_font_size_override("font_size", 14)
 	row5.add_child(mote_button)
+	stats_button = _gold_button("Dungeon Stats")
+	stats_button.icon = _stats_icon()
+	stats_button.expand_icon = true
+	stats_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stats_button.add_theme_constant_override("icon_max_width", 28)
+	stats_button.add_theme_font_size_override("font_size", 18)
+	stats_button.custom_minimum_size = Vector2(0, 44)
+	hud_box.add_child(stats_button)
 
 	var fore := PanelContainer.new()
 	fore.custom_minimum_size = Vector2(0, FORE_H)
@@ -138,16 +147,16 @@ func _build_ui() -> void:
 	root.add_child(fore)
 	var fore_row := HBoxContainer.new()
 	fore.add_child(fore_row)
-	forecast_label = _metric(fore_row, "Tonight", 14, Color("f4ecdc"))
+	forecast_label = _metric(fore_row, "Next party", 14, Color("f4ecdc"))
 	forecast_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	forecast_label.clip_text = true
 	floor_row = HBoxContainer.new()
 	floor_row.add_theme_constant_override("separation", 6)
 	fore_row.add_child(floor_row)
-	stats_button = _gold_button("Stats")
-	stats_button.custom_minimum_size = Vector2(96, 30)
-	stats_button.add_theme_font_size_override("font_size", 14)
-	fore_row.add_child(stats_button)
+	hoard_button = _gold_button("Hoard")
+	hoard_button.custom_minimum_size = Vector2(110, 30)
+	hoard_button.add_theme_font_size_override("font_size", 14)
+	fore_row.add_child(hoard_button)
 
 	var host := Control.new()
 	host.name = "GridHost"
@@ -200,9 +209,14 @@ func _make_build_tray() -> Control:
 	shop_button = _gold_button("Design Shop")
 	shop_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buttons.add_child(shop_button)
-	gates_button = _gold_button("Open the Gates")
-	gates_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	buttons.add_child(gates_button)
+	for label in ["1×", "2×", "4×"]:
+		var speed := _gold_button(label)
+		speed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		buttons.add_child(speed)
+		speed_buttons[label] = speed
+	pause_button = _gold_button("Pause")
+	pause_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	buttons.add_child(pause_button)
 	rest_button = _gold_button("Rest the halls")
 	rest_button.visible = false
 	rest_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -236,14 +250,12 @@ func _make_visit_tray() -> Control:
 	var speeds := HBoxContainer.new()
 	speeds.add_theme_constant_override("separation", 8)
 	box.add_child(speeds)
-	for label in ["1×", "2×", "4×", "Skip"]:
+	for label in ["1×", "2×", "4×"]:
 		var button := _gold_button(label)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		speeds.add_child(button)
-		speed_buttons[label] = button
-	pause_button = _gold_button("Pause")
-	pause_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	speeds.add_child(pause_button)
+		if not speed_buttons.has(label):
+			speed_buttons[label] = button
 	log_label = RichTextLabel.new()
 	log_label.bbcode_enabled = false
 	log_label.scroll_following = true
@@ -316,6 +328,12 @@ func _process(delta: float) -> void:
 		if press_pos.distance_to(press_last) < 18.0:
 			long_fired = true
 			_long_press(press_pos)
+	_sync_preview()
+	_tick_live(delta)
+	if Game.state != null and not Game.state.loot_popup.is_empty() and Game.state.phase == "live" and not screens_ui.any_modal():
+		var claim: Dictionary = Game.state.loot_popup.duplicate(true)
+		Game.state.loot_popup = {}
+		screens_ui.show_loot(claim)
 	if Game.state == null or Game.state.phase != "visit" or play_paused:
 		return
 	play_wait -= delta * play_speed
@@ -358,7 +376,7 @@ func _input(event: InputEvent) -> void:
 			screens_ui.scroll_board(drag.relative.y)
 		elif screens_ui._summary.visible:
 			screens_ui.scroll_summary(drag.relative.y)
-		elif _over_cards(drag.position) and Game.state.phase == "build":
+		elif _over_cards(drag.position) and (Game.state.phase == "build" or Game.state.phase == "live"):
 			_scroll_cards(drag.relative.x)
 		get_viewport().set_input_as_handled()
 
@@ -374,6 +392,9 @@ func _tap(point: Vector2) -> void:
 		return
 	if _hit_button(stats_button, point):
 		screens_ui.show_dungeon(Game.state)
+		return
+	if _hit_button(hoard_button, point):
+		screens_ui.show_treasury(Game.state)
 		return
 	if _hit_button(village_button, point):
 		screens_ui.show_village(Game.state)
@@ -392,13 +413,15 @@ func _tap(point: Vector2) -> void:
 	if Game.state.phase == "visit":
 		_tap_visit(point)
 		return
-	if Game.state.phase != "build":
+	if Game.state.phase == "live" and grid.token_at_global(point) >= 0:
+		_show_live_party()
+		return
+	if Game.state.phase != "build" and Game.state.phase != "live":
 		return
 	if _hit_button(shop_button, point):
 		screens_ui.show_shop(Game.state)
 		return
-	if _hit_button(gates_button, point):
-		_press_gates()
+	if _hit_speed(point):
 		return
 	if rest_button.visible and _hit_button(rest_button, point):
 		_apply(Game.state.rest_halls())
@@ -424,16 +447,13 @@ func _tap_visit(point: Vector2) -> void:
 		play_paused = not play_paused
 		pause_button.text = "Play" if play_paused else "Pause"
 		return
-	if _hit_button(speed_buttons["Skip"], point):
-		_finish_playback()
-		return
-	if _hit_button(speed_buttons["1×"], point):
+	if speed_buttons.has("1×") and _hit_button(speed_buttons["1×"], point):
 		play_speed = 1.0
 		return
-	if _hit_button(speed_buttons["2×"], point):
+	if speed_buttons.has("2×") and _hit_button(speed_buttons["2×"], point):
 		play_speed = 2.0
 		return
-	if _hit_button(speed_buttons["4×"], point):
+	if speed_buttons.has("4×") and _hit_button(speed_buttons["4×"], point):
 		play_speed = 4.0
 		return
 	if grid.token_at_global(point) >= 0:
@@ -459,8 +479,26 @@ func _dispatch(act: String) -> void:
 		_sync(true)
 	elif act == "info_close":
 		screens_ui.hide_info()
-	elif act == "board_close":
+	elif act == "board_close" or act == "loot_close":
 		screens_ui.hide_board()
+		Game.state.loot_popup = {}
+	elif act == "open_chest":
+		screens_ui.show_chest(Game.state)
+	elif act.begins_with("absorb:"):
+		if _apply(Game.state.absorb_item(int(act.trim_prefix("absorb:")))):
+			screens_ui.show_treasury(Game.state)
+	elif act.begins_with("chest_add:"):
+		if _apply(Game.state.place_in_chest(int(act.trim_prefix("chest_add:")))):
+			screens_ui.show_chest(Game.state)
+	elif act.begins_with("chest_back:"):
+		if _apply(Game.state.return_from_chest(int(act.trim_prefix("chest_back:")))):
+			screens_ui.show_chest(Game.state)
+	elif act == "chest_gold":
+		if _apply(Game.state.add_chest_gold()):
+			screens_ui.show_chest(Game.state)
+	elif act == "chest_ungold":
+		if _apply(Game.state.take_chest_gold()):
+			screens_ui.show_chest(Game.state)
 	elif act == "slot_cancel":
 		screens_ui.hide_slot()
 	elif act.begins_with("slot:"):
@@ -529,6 +567,8 @@ func _open_radial(floor: int, col: int, row: int) -> void:
 		{"id": "slot", "label": "Slot", "enabled": player_tile},
 		{"id": "remove", "label": "Remove", "enabled": player_tile},
 	]
+	if str(cell.get("kind", "")) == "boss":
+		actions.append({"id": "chest", "label": "Boss Chest", "enabled": true})
 	if str(cell.get("kind", "")) == "room" and int(cell.get("stars", 0)) >= 2:
 		actions.append({"id": "promote", "label": "Promote", "enabled": true})
 	var origin: Vector2 = grid.cell_center_global(col, row)
@@ -556,6 +596,8 @@ func _radial(action: String) -> void:
 	elif action == "promote":
 		_apply(Game.state.promote_monster(radial_at.x, radial_at.y, radial_at.z))
 		grid.selected = Vector2i(-1, -1)
+	elif action == "chest":
+		screens_ui.show_chest(Game.state)
 	grid.queue_redraw()
 
 
@@ -576,13 +618,49 @@ func _open_slot() -> void:
 
 func _mark_move_targets() -> void:
 	grid.marks.clear()
+	var anchor := Pathing.anchor_of(Game.state.floors, move_from.x, move_from.y, move_from.z)
+	move_from = anchor
+	var cell := Pathing.cell_of(Game.state.floors, anchor.x, anchor.y, anchor.z)
+	var span := maxi(1, int(cell.get("span", 1)))
 	for row in Pathing.ROWS:
 		for col in Pathing.COLS:
+			if span >= 2:
+				if Pathing.footprint_problem(Game.state.floors, anchor.x, col, row, span, anchor) == "":
+					grid.marks.append(Vector2i(col, row))
+				continue
 			if not Pathing.cell_of(Game.state.floors, move_from.x, col, row).is_empty():
 				continue
 			if Pathing.adjacent_to_network(Game.state.floors, move_from.x, col, row, Vector3i(move_from.x, move_from.y, move_from.z)):
 				grid.marks.append(Vector2i(col, row))
 	grid.queue_redraw()
+
+
+func _sync_preview() -> void:
+	if grid == null or Game.state == null or grid.preview_pinned:
+		return
+	grid.preview_span = 0
+	if selected_id == "" or not pressing:
+		return
+	var design := Catalog.design(selected_id)
+	var span := int(design.get("span", 1))
+	if span < 2:
+		return
+	var cell := grid.cell_at_global(press_last)
+	if cell.x < 0:
+		return
+	grid.preview_col = cell.x
+	grid.preview_row = cell.y
+	grid.preview_span = span
+	grid.preview_ok = Game.state.can_place_tile(grid.floor_index, cell.x, cell.y, selected_id)
+
+
+func _stats_icon() -> Texture2D:
+	var image := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0, 0, 0, 0))
+	image.fill_rect(Rect2i(4, 18, 6, 10), Color("1a120c"))
+	image.fill_rect(Rect2i(13, 10, 6, 18), Color("1a120c"))
+	image.fill_rect(Rect2i(22, 4, 6, 24), Color("1a120c"))
+	return ImageTexture.create_from_image(image)
 
 
 func _long_press(point: Vector2) -> void:
@@ -592,7 +670,10 @@ func _long_press(point: Vector2) -> void:
 		if grid.token_at_global(point) >= 0:
 			_show_live_sheet()
 		return
-	if Game.state.phase != "build":
+	if Game.state.phase == "live" and grid.token_at_global(point) >= 0:
+		_show_live_party()
+		return
+	if Game.state.phase != "build" and Game.state.phase != "live":
 		return
 	var cell: Vector2i = grid.cell_at_global(point)
 	if cell.x < 0:
@@ -622,21 +703,23 @@ func _info_for(floor: int, col: int, row: int) -> String:
 		"boss":
 			var stats := Economy.boss_stats(Game.state.boss_tier, Game.state.promoted)
 			title = str(stats["title"])
-			body = "HP %d · damage %d.\nEvery party must beat the boss room to touch the core." % [int(stats["hp"]), int(stats["dmg"])]
+			body = "A fixed 2×2 room directly above the core. It cannot be moved or removed.\nHP %d · damage %d.\nEvery party must beat the Warden to touch the core." % [int(stats["hp"]), int(stats["dmg"])]
 			if str(Game.state.promoted.get("name", "")) != "":
 				body += "\n%s leads here, added onto the Warden." % str(Game.state.promoted.get("name", ""))
 		"core":
 			title = "Dungeon Core"
-			body = "HP %d/%d. A party that beats the Warden attacks it. It fully regenerates each dawn. If it hits 0, the run ends." % [Game.state.core_hp, Game.state.core_hp_max]
+			body = "HP %d/%d. A party that beats the Warden attacks it. It refills each minute. If it hits 0, the run ends." % [Game.state.core_hp, Game.state.core_hp_max]
 		"hallway", "room":
-			var tile_id := "hallway" if kind == "hallway" else "room"
+			var tile_id := str(cell.get("design", "hallway" if kind == "hallway" else "room"))
 			var tile := Catalog.design(tile_id)
 			body = str(tile.get("blurb", ""))
 			body += "\nPlacement %d · remove refunds %d." % [int(tile.get("placement_cost", 0)), Economy.refund(int(tile.get("placement_cost", 0)))]
+			if float(cell.get("build", 0.0)) > 0.0:
+				body += "\nBuilding. %0.1fs left. It cannot host a fight or a trap yet." % float(cell.get("build", 0.0))
 			if content != "":
 				var spec := Catalog.design(content)
 				title = str(spec.get("name", content))
-				body += "\n\n%s\nUpkeep %d / day." % [spec.get("blurb", ""), Economy.content_upkeep(content, int(Game.state.upgrades.get("lean_upkeep", 0)))]
+				body += "\n\n%s\nUpkeep %d / minute." % [spec.get("blurb", ""), Economy.content_upkeep(content, int(Game.state.upgrades.get("lean_upkeep", 0)))]
 				if kind == "room":
 					body += " Group of %d." % int(cell.get("count", 1))
 					body += "\nStars %d · monster XP %d." % [int(cell.get("stars", 0)), int(cell.get("mxp", 0))]
@@ -653,7 +736,7 @@ func _sync(force_phase: bool) -> void:
 	var state := Game.state
 	if state == null:
 		return
-	hud_day.text = "Day %d" % state.day
+	hud_day.text = _clock_text(state.clock)
 	hud_rank.text = "Rank %s%s" % [state.rank, " · v0 done" if state.v0_complete else ""]
 	hud_mana.text = "Mana %d" % state.mana
 	hud_core.text = "Core %d/%d" % [state.core_hp, state.core_hp_max]
@@ -675,7 +758,7 @@ func _sync(force_phase: bool) -> void:
 	village_button.text = "%s · %d" % [str(stage.get("name", "Camp")), int(stage.get("pop", 0))]
 	mote_button.text = "Mote" if state.tips_enabled else "Mote off"
 	grid.boss_name = str(state.promoted.get("name", ""))
-	forecast_label.text = _forecast_text(state)
+	forecast_label.text = _countdown_text(state)
 	vignette.level = clampf(float(state.danger) / 100.0, 0.0, 1.0) * 0.72
 	vignette.queue_redraw()
 	grid.floors = state.floors
@@ -685,20 +768,18 @@ func _sync(force_phase: bool) -> void:
 	grid.queue_redraw()
 	_rebuild_floors(state)
 	_rebuild_cards(state)
-	var gates := state.can_open_gates()
 	var quiet := Economy.starvation_warning(state.starvation_days)
 	var watch := Economy.grade_warning(state.guild_grade)
 	var hype := Economy.interest_warning(state.interest)
-	var mote := Economy.companion_tip(state.floors, state.rival) if state.tips_enabled else ""
-	rest_button.visible = state.phase == "build" and state.starvation_days > 0
-	var base := str(gates.reason)
-	if gates.ok:
-		gates_button.text = "Open the Gates"
-		base = "No timer. Upkeep %d, dawn +%d." % [Economy.total_upkeep(state.floors, int(state.upgrades.get("lean_upkeep", 0))), int(Catalog.econ("daily_trickle"))]
-	else:
-		gates_button.text = "End the day"
+	var mote := state.mote_line if state.mote_line != "" else (Economy.companion_tip(state.floors, state.rival) if state.tips_enabled else "")
+	rest_button.visible = (state.phase == "build" or state.phase == "live") and state.starvation_days > 0
+	var base := "Builds take a few seconds. Upkeep and +%d mana settle each minute." % int(Catalog.econ("daily_trickle"))
+	if not Pathing.gates_open(state.floors):
+		base = "Build a path to the Boss Room. Parties wait until it connects."
 	if selected_id != "":
 		hint.text = "Selected %s. Tap a cell, or the card again to cancel." % Catalog.design(selected_id).get("name", selected_id)
+	elif state.last_event != "":
+		hint.text = state.last_event
 	elif quiet != "":
 		hint.text = quiet
 	elif watch != "":
@@ -709,8 +790,16 @@ func _sync(force_phase: bool) -> void:
 		hint.text = mote
 	else:
 		hint.text = base
-	build_tray.visible = state.phase == "build"
+	if state.recap_life > 0.0 and state.recap_text != "":
+		hint.text = state.recap_text
+	build_tray.visible = state.phase == "build" or state.phase == "live"
 	visit_tray.visible = state.phase == "visit"
+	_paint_party_tokens(state)
+	grid.banner_text = state.banner_text if state.banner_life > 0.0 else ""
+	grid.banner_floor = state.banner_at.x
+	grid.banner_col = state.banner_at.y
+	grid.banner_row = state.banner_at.z
+	grid.sparkle = state.sparkle_life > 0.0
 	if force_phase or state.phase != shown_phase:
 		_enter_phase(state.phase)
 		shown_phase = state.phase
@@ -785,6 +874,102 @@ func _log(line: String) -> void:
 	log_label.add_text(line + "\n")
 
 
+func _tick_live(delta: float) -> void:
+	if Game.state == null or Game.state.phase != "live":
+		return
+	if screens_ui.any_modal():
+		return
+	var before := Game.state.phase
+	Game.state.advance(delta * Game.state.speed)
+	if Game.state.phase != before:
+		_sync(true)
+		return
+	hud_day.text = _clock_text(Game.state.clock)
+	hud_mana.text = "Mana %d" % Game.state.mana
+	hud_core.text = "Core %d/%d" % [Game.state.core_hp, Game.state.core_hp_max]
+	hud_rep.text = "Rep %d" % Game.state.reputation
+	hud_danger.text = "Danger %d" % Game.state.danger
+	hud_grade.text = Economy.grade_name(Game.state.guild_grade)
+	forecast_label.text = _countdown_text(Game.state)
+	if Game.state.recap_life > 0.0 and Game.state.recap_text != "":
+		hint.text = Game.state.recap_text
+	elif Game.state.last_event != "":
+		hint.text = Game.state.last_event
+	grid.floors = Game.state.floors
+	grid.core_hp = Game.state.core_hp
+	grid.banner_text = Game.state.banner_text if Game.state.banner_life > 0.0 else ""
+	grid.banner_floor = Game.state.banner_at.x
+	grid.banner_col = Game.state.banner_at.y
+	grid.banner_row = Game.state.banner_at.z
+	grid.sparkle = Game.state.sparkle_life > 0.0
+	_paint_party_tokens(Game.state)
+	grid.queue_redraw()
+
+
+func _hit_speed(point: Vector2) -> bool:
+	if Game.state == null:
+		return false
+	for label in ["1×", "2×", "4×"]:
+		if not speed_buttons.has(label):
+			continue
+		var button: Button = speed_buttons[label]
+		if _hit_button(button, point):
+			Game.state.speed = 1.0 if label == "1×" else (2.0 if label == "2×" else 4.0)
+			Game.state.paused = false
+			if pause_button != null:
+				pause_button.text = "Pause"
+			return true
+	if _hit_button(pause_button, point):
+		Game.state.paused = not Game.state.paused
+		pause_button.text = "Play" if Game.state.paused else "Pause"
+		return true
+	return false
+
+
+func _clock_text(clock: float) -> String:
+	var total := int(clock)
+	return "%d:%02d" % [int(total / 60.0), total % 60]
+
+
+func _countdown_text(state: GameState) -> String:
+	if state.paused:
+		return "Paused."
+	if not Pathing.gates_open(state.floors):
+		return "Next party: build a path to the Boss Room."
+	var secs := int(ceil(state.party_countdown()))
+	var prefix := ""
+	if str(state.rival.get("kind", "")) == "draw" and int(state.rival.get("days", 0)) > 0:
+		prefix = "%s is drawing visitors. " % str(state.rival.get("name", "A rival"))
+	elif str(state.rival.get("kind", "")) == "challenge" and not bool(state.rival.get("resolved", false)):
+		prefix = "%s's mark %d. " % [str(state.rival.get("name", "A rival")), int(state.rival.get("goal", 0))]
+	return "%sNext party in %ds" % [prefix, secs]
+
+
+func _paint_party_tokens(state: GameState) -> void:
+	var placed: Array = []
+	for item in state.active:
+		var visit: Dictionary = item
+		var pos: Vector3i = visit["pos"]
+		var tokens: Array = VisitSim._tokens(visit["party"])
+		for token in tokens:
+			var person: Dictionary = token
+			placed.append({
+				"col": pos.y,
+				"row": pos.z,
+				"cls": str(person.get("cls", "warrior")),
+				"hp": float(person.get("hp", 1.0)),
+				"floor": pos.x,
+			})
+	grid.sync_tokens(placed)
+
+
+func _show_live_party() -> void:
+	if Game.state.active.is_empty():
+		return
+	var visit: Dictionary = Game.state.active[0]
+	screens_ui.show_sheet(Economy.party_sheet(visit["party"]))
+
+
 func _forecast_text(state: GameState) -> String:
 	var prefix := ""
 	if state.guild_grade == "oath":
@@ -823,7 +1008,7 @@ func _show_live_sheet() -> void:
 
 
 func _rebuild_cards(state: GameState) -> void:
-	if state.phase != "build":
+	if state.phase != "build" and state.phase != "live":
 		return
 	for child in card_row.get_children():
 		child.queue_free()
@@ -909,7 +1094,7 @@ func _hit_button(button: Button, point: Vector2) -> bool:
 
 
 func _swipe(start: Vector2, end: Vector2) -> void:
-	if Game.state.phase != "build" or Game.state.floors.size() < 2:
+	if (Game.state.phase != "build" and Game.state.phase != "live") or Game.state.floors.size() < 2:
 		return
 	if screens_ui.any_modal():
 		return
@@ -1030,87 +1215,139 @@ func _screenshots() -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_size(Vector2i(720, 1280))
+	Game.state.speed = 0.0
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_layout_grid()
-	Game.state.note_absorb("rogue", 1)
-	Game.state.note_absorb("warrior", 1)
-	_sync(true)
-	screens_ui.show_shop(Game.state)
+	var party := _shot_party()
+	screens_ui.show_sheet(Economy.party_sheet(party))
 	await get_tree().process_frame
 	await get_tree().process_frame
-	await get_tree().process_frame
-	if screens_ui.shop_content != null:
-		screens_ui.shop_content.position.y = -416.0
-	await get_tree().process_frame
-	await _capture(dir.path_join("08-absorb.png"))
-	screens_ui.hide_shop()
+	await _capture(dir.path_join("01-party-aura.png"))
+	screens_ui.hide_board()
 	_dress_for_shot()
+	var visit := VisitSim.begin_visit(Game.state.floors, party, {"core_hp": Game.state.core_hp, "boss_tier": 1, "clock": 0.0})
+	visit["pos"] = Vector3i(0, 2, 3)
+	Game.state.active = [visit]
+	Game.state.banner_text = "Disarmed"
+	Game.state.banner_life = 30.0
+	Game.state.banner_at = Vector3i(0, 2, 3)
+	Game.state.sparkle_life = 30.0
+	Game.state.last_event = "A rogue's aura disarms the Spike Hall."
+	Game.state.speed = 0.0
 	_sync(true)
-	_layout_grid()
-	await _capture(dir.path_join("01-build.png"))
-	await _capture(dir.path_join("09-evolved.png"))
-	screens_ui.show_village(Game.state)
+	await get_tree().process_frame
+	await _capture(dir.path_join("02-disarmed.png"))
+	Game.state.active = []
+	Game.state.banner_life = 0.0
+	Game.state.sparkle_life = 0.0
+	Game.state.banner_text = ""
+	Game.state.last_event = ""
+	var room := Pathing.cell_of(Game.state.floors, 0, 1, 4)
+	room["build"] = 6.0
+	room["build_total"] = 10.0
+	Game.state.clock = 12.0
+	Game.state.next_party_at = 30.0
+	Game.state.paused = false
+	_sync(true)
+	await get_tree().process_frame
+	await _capture(dir.path_join("03-build-countdown.png"))
+	Game.state.owned["big_room"] = true
+	Game.state.mana += 80
+	Game.state.place_tile(0, 0, 1, "big_room")
+	Game.state.complete_construction()
+	grid.preview_pinned = true
+	grid.preview_col = 3
+	grid.preview_row = 4
+	grid.preview_span = 2
+	grid.preview_ok = Game.state.can_place_tile(0, 3, 4, "big_room")
+	grid.queue_redraw()
+	await get_tree().process_frame
+	await _capture(dir.path_join("04-big-room.png"))
+	grid.preview_pinned = false
+	grid.preview_span = 0
+	Game.state.treasury = [Gear.drop_for("warrior", "novice"), Gear.drop_for("warrior", "seasoned"), Gear.drop_for("mage", "seasoned")]
+	Game.state.parties_seen = 4
+	Game.state.parties_escaped = 1
+	Game.state.kills_by_class = {"warrior": 1, "mage": 1, "rogue": 0}
+	Game.state.traps_dodged = 2
+	Game.state.traps_disarmed = 1
+	Game.state.best_party_mana = 18
+	screens_ui.show_treasury(Game.state)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	await _capture(dir.path_join("10-village.png"))
+	await _capture(dir.path_join("05-treasury.png"))
+	screens_ui.hide_board()
+	Game.state.place_in_chest(0)
+	Game.state.add_chest_gold()
+	screens_ui.show_chest(Game.state)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _capture(dir.path_join("06-chest.png"))
+	screens_ui.hide_board()
+	var claim := Game.state.claim_chest()
+	screens_ui.show_loot(claim)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _capture(dir.path_join("07-chest-opened.png"))
 	screens_ui.hide_board()
 	screens_ui.show_dungeon(Game.state)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	await _capture(dir.path_join("04-stats.png"))
-	screens_ui.hide_board()
-	screens_ui.show_forecast(Game.state)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	await _capture(dir.path_join("05-party.png"))
-	screens_ui.hide_board()
-	await get_tree().process_frame
-	if _apply(Game.state.open_gates()):
-		_begin_playback()
-		for _i in 8:
-			if play_index >= 6:
-				break
-			await get_tree().process_frame
-			play_wait = 0.0
-		await get_tree().process_frame
-		await _capture(dir.path_join("02-night.png"))
-		_show_live_sheet()
-		await get_tree().process_frame
-		await get_tree().process_frame
-		await _capture(dir.path_join("06-night-party.png"))
-		screens_ui.hide_board()
-		_finish_playback()
-		await get_tree().process_frame
-		await get_tree().process_frame
-		await _capture(dir.path_join("07-summary.png"))
-		await _capture(dir.path_join("11-recap.png"))
-	screens_ui._summary.visible = false
-	shown_phase = Game.state.phase
-	screens_ui.show_shop(Game.state)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	await _capture(dir.path_join("03-shop.png"))
+	await _capture(dir.path_join("08-dungeon-stats.png"))
 	print("SCREENSHOTS_OK ", dir)
 	get_tree().quit(0)
 
 
 func _dress_for_shot() -> void:
-	Game.state.mana += 260
-	for row in range(1, 8):
+	Game.state.speed = 0.0
+	Game.state.mana += 400
+	for row in range(1, 7):
 		Game.state.place_tile(0, 2, row, "hallway")
 	Game.state.set_content(0, 2, 3, "spike")
 	Game.state.place_tile(0, 1, 4, "room")
-	Game.state.set_content(0, 1, 4, "slime")
-	Game.state.place_tile(0, 3, 5, "room")
-	Game.state.set_content(0, 3, 5, "slime")
-	Game.state.note_absorb("rogue", 2)
-	Game.state.buy_design("net")
-	Game.state.set_content(0, 2, 5, "net")
-	Game.state.grant_monster_xp(0, 1, 4, 50)
-	Game.state.grant_monster_xp(0, 3, 5, 50)
-	Game.state.promote_monster(0, 3, 5)
-	Game.state.village_days = 7
+	Game.state.complete_construction()
+	var building := Pathing.cell_of(Game.state.floors, 0, 1, 4)
+	building["build"] = 6.0
+	building["build_total"] = 10.0
+
+
+func _shot_party() -> Dictionary:
+	return {
+		"members": [_shot_member("rogue", "Nia"), _shot_member("warrior", "Bram")],
+		"band": "novice",
+		"level": 1,
+		"raid": false,
+		"courage": 34,
+		"greed": 40,
+		"satisfaction": 0,
+		"fear": 0,
+		"visit_xp": 4,
+		"label": "Nia the rogue",
+	}
+
+
+func _shot_member(cls: String, member_name: String) -> Dictionary:
+	var spec: Dictionary = Catalog.adventurers["classes"][cls]
+	return {
+		"name": member_name,
+		"cls": cls,
+		"band": "novice",
+		"level": 1,
+		"hp": int(spec["hp"][0]),
+		"hp_max": int(spec["hp"][0]),
+		"mp": int(spec["mp"][0]),
+		"mp_max": int(spec["mp"][0]),
+		"dmg": int(spec["dmg"][0]),
+		"atk": int(spec["dmg"][0]),
+		"def": int(spec["def"][0]),
+		"spell": int(spec["spell"][0]),
+		"greed": 40,
+		"courage": 34,
+		"satisfaction": 0,
+		"fear": 0,
+		"visit_xp": 0,
+	}
 
 
 func _capture(path: String) -> void:

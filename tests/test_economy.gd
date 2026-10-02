@@ -69,6 +69,7 @@ func _upkeep_and_income() -> void:
 	state.set_content(0, 2, 1, "spike")
 	state.place_tile(0, 1, 1, "room")
 	state.set_content(0, 1, 1, "slime")
+	state.complete_construction()
 	check(Economy.total_upkeep(state.floors, 0) == 2, "spike 1 plus slime 1")
 	check(Economy.total_upkeep(state.floors, 1) == 0, "lean upkeep subtracts 1 from each, floored at 0")
 	var novice := int(Catalog.econ("spell_mana")["novice"])

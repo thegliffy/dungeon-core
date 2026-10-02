@@ -21,6 +21,7 @@ func _difficulty() -> void:
 	check(Economy.dungeon_difficulty(state.floors, state.boss_tier) == warden, "a boss-only dungeon scores the warden")
 	check(state.place_tile(0, 2, 1, "hallway").ok, "a hallway can be placed")
 	check(state.set_content(0, 2, 1, "spike").ok, "a spike can be slotted")
+	state.complete_construction()
 	var with_spike := Economy.dungeon_difficulty(state.floors, state.boss_tier)
 	check(with_spike == warden + spike, "a spike adds its own difficulty")
 	var cell := Pathing.cell_of(state.floors, 0, 2, 1)

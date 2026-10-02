@@ -36,7 +36,7 @@ static func total_upkeep(floors: Array, lean_stacks: int) -> int:
 		var cells: Dictionary = floor["cells"]
 		for id in cells.keys():
 			var cell: Dictionary = cells[id]
-			total += content_upkeep(str(cell.get("content", "")), lean_stacks)
+			total += content_upkeep(live_content(cell), lean_stacks)
 	return total
 
 
@@ -102,8 +102,8 @@ static func starvation_warning(days: int) -> String:
 		return ""
 	var left := int(Catalog.econ("starvation_days")) - days
 	if days <= 2:
-		return "Soft warning: no mana and no visitors. Rest the halls for free. %d quiet dawns left." % left
-	return "Still broke and empty. Rest the halls, or the run ends in %d dawns." % left
+		return "Soft warning: no mana and no visitors. Rest the halls for free. %d quiet minutes left." % left
+	return "Still broke and empty. Rest the halls, or the run ends in %d minutes." % left
 
 
 static func party_slots(reputation: int) -> int:
@@ -129,7 +129,7 @@ static func dungeon_difficulty(floors: Array, boss_tier: int, promoted_design: S
 		var cells: Dictionary = floor["cells"]
 		for id in cells.keys():
 			var cell: Dictionary = cells[id]
-			total += difficulty_of(str(cell.get("content", "")))
+			total += difficulty_of(live_content(cell))
 	var boss_id := "warden_ii" if boss_tier >= 2 else "warden"
 	total += difficulty_of(boss_id)
 	if promoted_design != "":
@@ -227,13 +227,85 @@ static func interest_warning(interest: int) -> String:
 static func fit_note(difficulty: int, parties: Array) -> String:
 	var level := visitor_level(parties)
 	if level <= 0:
-		return "No visitors tonight to measure. Difficulty still pays mana, core XP, and Danger."
+		return "No visitors this minute to measure. Difficulty still pays mana, core XP, and Danger."
 	var expected := expected_difficulty(level)
 	if difficulty + int(Catalog.econ("interest_easy_gap")) < expected:
 		return "Too easy for these visitors. Interest fades until difficulty rises with them."
 	if difficulty > expected + 2:
 		return "Harder than these visitors. More mana and core XP, and more Danger."
 	return "About right. Difficulty is near the visitors' level."
+
+
+static func live_content(cell: Dictionary) -> String:
+	if float(cell.get("build", 0.0)) > 0.0:
+		return ""
+	return str(cell.get("content", ""))
+
+
+static func build_seconds(design: Dictionary) -> float:
+	var kind := str(design.get("kind", ""))
+	if kind == "tile":
+		if int(design.get("span", 1)) >= 2:
+			return float(Catalog.econ("build_big_room"))
+		if str(design.get("tile", "")) == "room":
+			return float(Catalog.econ("build_room"))
+		return float(Catalog.econ("build_hallway"))
+	if kind == "trap":
+		return float(Catalog.econ("build_trap"))
+	if kind == "monster":
+		return float(Catalog.econ("build_monster"))
+	return float(Catalog.econ("build_upgrade"))
+
+
+static func diminish(base: int, count: int) -> int:
+	if base <= 0 or count <= 0:
+		return 0
+	var total := 0
+	var add := base
+	var num := int(Catalog.econ("aura_diminish_num"))
+	var den := maxi(1, int(Catalog.econ("aura_diminish_den")))
+	for _i in count:
+		total += add
+		add = int(add * float(num) / float(den))
+	return total
+
+
+static func party_aura(party: Dictionary) -> Dictionary:
+	var counts := {}
+	for member in party.get("members", []):
+		var person: Dictionary = member
+		if int(person.get("hp", 1)) <= 0:
+			continue
+		var cls := str(person.get("cls", ""))
+		counts[cls] = int(counts.get(cls, 0)) + 1
+	var avoid := 0
+	var disarm := 0
+	var auras: Dictionary = Catalog.adventurers.get("auras", {})
+	for cls in counts.keys():
+		var spec: Dictionary = auras.get(cls, {})
+		avoid += diminish(int(spec.get("trap_avoid", 0)), int(counts[cls]))
+		disarm += diminish(int(spec.get("trap_disarm", 0)), int(counts[cls]))
+	return {
+		"trap_avoid": mini(int(Catalog.econ("trap_avoid_cap")), avoid),
+		"trap_disarm": mini(int(Catalog.econ("trap_disarm_cap")), disarm),
+	}
+
+
+static func party_interval(interest: int, village_days: int, draw: bool) -> float:
+	var base := float(Catalog.econ("party_interval"))
+	var shift := (float(interest) - 70.0) * float(Catalog.econ("party_interval_interest"))
+	var stage_i := 0
+	var stages: Array = Catalog.econ("village_stages")
+	var info := village_info(village_days)
+	for i in stages.size():
+		var stage: Dictionary = stages[i]
+		if str(stage.get("id", "")) == str(info.get("id", "")):
+			stage_i = i
+	var gap := base - shift - float(stage_i) * float(Catalog.econ("party_interval_village"))
+	if draw:
+		var den := maxf(1.0, float(Catalog.econ("party_draw_den")))
+		gap = gap * float(Catalog.econ("party_draw_num")) / den
+	return clampf(gap, float(Catalog.econ("party_interval_min")), float(Catalog.econ("party_interval_max")))
 
 
 static func party_sheet(party: Dictionary) -> Dictionary:
@@ -268,6 +340,8 @@ static func party_sheet(party: Dictionary) -> Dictionary:
 		"satisfaction": int(party.get("satisfaction", 0)),
 		"fear": int(party.get("fear", 0)),
 		"visit_xp": int(party.get("visit_xp", 0)),
+		"trap_avoid": int(party_aura(party).get("trap_avoid", 0)),
+		"trap_disarm": int(party_aura(party).get("trap_disarm", 0)),
 		"members": copies,
 	}
 
@@ -418,9 +492,9 @@ static func rival_goal(mana_per_day: int) -> int:
 
 static func companion_tip(floors: Array, rival: Dictionary) -> String:
 	if str(rival.get("kind", "")) == "draw" and int(rival.get("days", 0)) > 0:
-		return "%s is drawing parties away for %d days." % [str(rival.get("name", "A rival")), int(rival.get("days", 0))]
+		return "%s is drawing parties away for %d minutes." % [str(rival.get("name", "A rival")), int(rival.get("days", 0))]
 	if str(rival.get("kind", "")) == "challenge" and not bool(rival.get("resolved", false)):
-		return "%s posts a mark: earn %d mana tonight." % [str(rival.get("name", "A rival")), int(rival.get("goal", 0))]
+		return "%s posts a mark: earn %d mana this minute." % [str(rival.get("name", "A rival")), int(rival.get("goal", 0))]
 	for floor in floors:
 		var cells: Dictionary = floor["cells"]
 		for id in cells.keys():
@@ -442,11 +516,35 @@ static func companion_tip(floors: Array, rival: Dictionary) -> String:
 	return ""
 
 
-static func companion_recap(mana: int, xp: int, happy: int, fled: int, dead: int, kills: int, danger_delta: int, danger: int, interest: int, grade: String) -> String:
+static func companion_recap(mana: int, xp: int, happy: int, fled: int, dead: int, kills: int, danger_delta: int, danger: int, interest: int, grade: String, dodges: int = 0, disarms: int = 0, drops: int = 0, chest_note: String = "") -> String:
 	var line1 := "Mote: +%d mana, +%d core XP." % [mana, xp]
 	var line2 := "%d left happy, %d fled, %d died. Kills %d." % [happy, fled, dead, kills]
+	if dodges > 0 or disarms > 0:
+		line2 += " Dodged %d, disarmed %d." % [dodges, disarms]
+	if drops > 0:
+		line2 += " Dropped %d." % drops
 	var line3 := "Danger %+d to %d. Interest %d. Grade %s." % [danger_delta, danger, interest, grade_name(grade)]
+	if chest_note != "":
+		line3 += " " + chest_note
 	return "%s\n%s\n%s" % [line1, line2, line3]
+
+
+static func treasury_value(items: Array) -> int:
+	var total := 0
+	for entry in items:
+		var item: Dictionary = entry
+		total += int(item.get("value", 0))
+	return total
+
+
+static func chest_interest(value: int, empty: bool) -> int:
+	if empty:
+		return -int(Catalog.econ("chest_empty_interest"))
+	if value < int(Catalog.econ("chest_poor_value")):
+		return -int(Catalog.econ("chest_poor_interest"))
+	var step := maxi(1, int(Catalog.econ("chest_interest_step")))
+	var gain := maxi(1, int(float(value) / float(step)))
+	return mini(int(Catalog.econ("chest_interest_cap")), gain)
 
 
 static func party_block(party: Dictionary) -> String:
@@ -455,10 +553,12 @@ static func party_block(party: Dictionary) -> String:
 	var tag := "Guild raid · " if bool(sheet["raid"]) else ""
 	lines.append("%s%s   Lv %d %s" % [tag, sheet["label"], int(sheet["level"]), str(sheet["band"])])
 	lines.append("HP %d   MP %d   Atk %d   Def %d   Spell %d" % [sheet["hp"], sheet["mp"], sheet["atk"], sheet["def"], sheet["spell"]])
+	lines.append("Trap avoid %d%%   Disarm %d%%" % [int(sheet.get("trap_avoid", 0)), int(sheet.get("trap_disarm", 0))])
 	lines.append("Greed %d   Courage %d   Satisfaction %d   Fear %d   Visit XP %d" % [sheet["greed"], sheet["courage"], sheet["satisfaction"], sheet["fear"], sheet["visit_xp"]])
 	for member in sheet["members"]:
 		var person: Dictionary = member
 		lines.append("%s the %s   Lv %d %s" % [person.get("name", ""), person.get("cls", ""), int(person.get("level", 1)), person.get("band", "")])
 		lines.append("  HP %d/%d   MP %d/%d   Atk %d   Def %d   Spell %d" % [int(person.get("hp", 0)), int(person.get("hp_max", 0)), int(person.get("mp", 0)), int(person.get("mp_max", 0)), int(person.get("atk", person.get("dmg", 0))), int(person.get("def", 0)), int(person.get("spell", 0))])
 		lines.append("  Greed %d   Courage %d   Satisfaction %d   Fear %d   Visit XP %d" % [int(person.get("greed", 0)), int(person.get("courage", 0)), int(person.get("satisfaction", 0)), int(person.get("fear", 0)), int(person.get("visit_xp", 0))])
+		lines.append("  Trap avoid %d%%" % int(sheet.get("trap_avoid", 0)))
 	return "\n".join(lines)

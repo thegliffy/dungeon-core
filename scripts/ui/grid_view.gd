@@ -9,6 +9,16 @@ var tokens: Array = []
 var core_hp: int = 0
 var boss_tier: int = 1
 var boss_name: String = ""
+var banner_text: String = ""
+var banner_floor: int = -1
+var banner_col: int = -1
+var banner_row: int = -1
+var preview_col: int = -1
+var preview_row: int = -1
+var preview_span: int = 0
+var preview_ok: bool = false
+var preview_pinned: bool = false
+var sparkle: bool = false
 
 const TILE := 96
 
@@ -85,10 +95,18 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	var drawn := {}
 	for row in Pathing.ROWS:
 		for col in Pathing.COLS:
-			var origin := Vector2(col * TILE, row * TILE)
 			var cell := Pathing.cell_of(floors, floor_index, col, row)
+			if not cell.is_empty() and int(cell.get("span", 1)) > 1:
+				var akey := "%d,%d" % [int(cell.get("anchor_col", col)), int(cell.get("anchor_row", row))]
+				if not drawn.has(akey):
+					drawn[akey] = true
+					var anchor := Pathing.cell_of(floors, floor_index, int(cell.get("anchor_col", col)), int(cell.get("anchor_row", row)))
+					_draw_block(anchor if not anchor.is_empty() else cell, int(cell.get("anchor_col", col)), int(cell.get("anchor_row", row)))
+				continue
+			var origin := Vector2(col * TILE, row * TILE)
 			var kind := str(cell.get("kind", "empty")) if not cell.is_empty() else "empty"
 			var tile_tex := ArtBank.tex("tiles", kind if kind != "" else "empty")
 			if tile_tex != null:
@@ -124,6 +142,12 @@ func _draw() -> void:
 					draw_string(ArtBank.bold, origin + Vector2(6, 86), label, HORIZONTAL_ALIGNMENT_LEFT, 84, 14, Color("fff4d2"))
 			if kind == "core":
 				draw_string(ArtBank.bold, origin + Vector2(8, 88), str(core_hp), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("f4ecdc"))
+			var build_left := float(cell.get("build", 0.0))
+			var build_total := float(cell.get("build_total", 0.0))
+			if build_left > 0.0 and build_total > 0.0:
+				var frac := clampf(1.0 - build_left / build_total, 0.0, 1.0)
+				draw_rect(Rect2(origin + Vector2(8, 78), Vector2(TILE - 16, 10)), Color(0.05, 0.03, 0.08, 0.9))
+				draw_rect(Rect2(origin + Vector2(8, 78), Vector2((TILE - 16) * frac, 10)), Color("f0c14a"))
 			if selected.x == col and selected.y == row:
 				draw_rect(Rect2(origin + Vector2(3, 3), Vector2(TILE - 6, TILE - 6)), Color(1, 0.85, 0.4, 0.35), false, 4)
 			if marks.has(Vector2i(col, row)):
@@ -138,6 +162,59 @@ func _draw() -> void:
 		var ratio: float = token["hp"]
 		draw_rect(Rect2(at + Vector2(-14, 16), Vector2(28, 4)), Color(0, 0, 0, 0.65))
 		draw_rect(Rect2(at + Vector2(-14, 16), Vector2(28 * ratio, 4)), Color("8ddea0"))
+	if preview_span >= 2 and preview_col >= 0:
+		var ghost := Vector2(preview_col * TILE, preview_row * TILE)
+		var ghost_size := Vector2(TILE * preview_span, TILE * preview_span)
+		var fill := Color(0.25, 0.85, 0.4, 0.38) if preview_ok else Color(0.9, 0.22, 0.18, 0.4)
+		var edge := Color(0.55, 1.0, 0.65, 0.95) if preview_ok else Color(1.0, 0.45, 0.4, 0.95)
+		draw_rect(Rect2(ghost, ghost_size), fill)
+		draw_rect(Rect2(ghost + Vector2(3, 3), ghost_size - Vector2(6, 6)), edge, false, 4)
+	if banner_text != "" and banner_floor == floor_index and banner_col >= 0:
+		var origin := Vector2(banner_col * TILE, banner_row * TILE)
+		var label_w := 84.0
+		draw_rect(Rect2(origin + Vector2(6, 28), Vector2(label_w, 22)), Color(0.05, 0.08, 0.05, 0.92))
+		draw_string(ArtBank.bold, origin + Vector2(6, 46), banner_text, HORIZONTAL_ALIGNMENT_CENTER, label_w, 16, Color("b6f2c4"))
+		if sparkle:
+			for dot in [Vector2(18, 22), Vector2(70, 18), Vector2(44, 14), Vector2(28, 58), Vector2(62, 54)]:
+				draw_circle(origin + dot, 3.5, Color("f0c14a"))
+
+
+func _draw_block(cell: Dictionary, col: int, row: int) -> void:
+	var span := maxi(1, int(cell.get("span", 1)))
+	var origin := Vector2(col * TILE, row * TILE)
+	var size := Vector2(TILE * span, TILE * span)
+	var kind := str(cell.get("kind", "room"))
+	var fill := Color("2a2230")
+	var edge := Color("7d6b9a")
+	if kind == "boss":
+		fill = Color("3a1820")
+		edge = Color("e0a040")
+	elif kind == "stairs":
+		fill = Color("243044")
+		edge = Color("8fb4d4")
+	elif kind == "room":
+		fill = Color("241c30")
+		edge = Color("b7a0d4")
+	draw_rect(Rect2(origin + Vector2(4, 4), size - Vector2(8, 8)), fill)
+	draw_rect(Rect2(origin + Vector2(4, 4), size - Vector2(8, 8)), edge, false, 6 if kind == "boss" else 4)
+	var content := str(cell.get("content", ""))
+	if kind == "boss":
+		var boss_icon := ArtBank.tex("icons", "warden")
+		if boss_icon != null:
+			draw_texture_rect(boss_icon, Rect2(origin + size * 0.5 - Vector2(36, 48), Vector2(72, 72)), false)
+		var label := boss_name if boss_name != "" else ("Warden II" if boss_tier >= 2 else "Warden")
+		draw_rect(Rect2(origin + Vector2(8, size.y - 34), Vector2(size.x - 16, 26)), Color(0.07, 0.04, 0.1, 0.92))
+		draw_string(ArtBank.bold, origin + Vector2(8, size.y - 14), label, HORIZONTAL_ALIGNMENT_CENTER, size.x - 16, 16, Color("f0c14a"))
+	elif content != "":
+		var icon := ArtBank.tex("icons", str(Catalog.design(content).get("icon", "")))
+		if icon != null:
+			draw_texture_rect(icon, Rect2(origin + size * 0.5 - Vector2(32, 36), Vector2(64, 64)), false)
+	var build_left := float(cell.get("build", 0.0))
+	var build_total := float(cell.get("build_total", 0.0))
+	if build_left > 0.0 and build_total > 0.0:
+		var frac := clampf(1.0 - build_left / build_total, 0.0, 1.0)
+		draw_rect(Rect2(origin + Vector2(12, size.y - 22), Vector2(size.x - 24, 12)), Color(0.05, 0.03, 0.08, 0.9))
+		draw_rect(Rect2(origin + Vector2(12, size.y - 22), Vector2((size.x - 24) * frac, 12)), Color("f0c14a"))
 
 
 func _token_point(col: int, row: int, index: int, count: int) -> Vector2:
