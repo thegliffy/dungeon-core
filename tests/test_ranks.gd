@@ -9,7 +9,7 @@ func run() -> int:
 	var state := GameState.new()
 	state.new_run(31)
 	check(not RankRules.evaluate(state.view()).ready, "a new core is rank G")
-	state.core_xp = 100
+	state.core_xp = int(Catalog.ranks["F"]["xp"])
 	state.reputation = 20
 	state.happy_exits = 4
 	check(not RankRules.evaluate(state.view()).ready, "four happy exits do not clear the F trial")
@@ -30,7 +30,7 @@ func run() -> int:
 	state.reputation = 0
 	check(state.rank == "F", "rank does not fall when reputation does")
 	state.reputation = 30
-	state.core_xp = 300
+	state.core_xp = int(Catalog.ranks["E"]["xp"])
 	state.phase = "summary"
 	state.night = {"visitors": 1}
 	state.continue_from_summary()
@@ -40,7 +40,7 @@ func run() -> int:
 	check(str(Pathing.cell_of(state.floors, 0, 2, 8).get("kind", "")) == "stairs", "the stair replaces the old boss")
 	check(RankRules.shop_status(state.view(), "floor_2") == "owned", "floor 2 counts as owned once granted")
 	check(RankRules.shop_status(state.view(), "golem") == "buyable", "golem is buyable and not granted")
-	state.core_xp = 700
+	state.core_xp = int(Catalog.ranks["D"]["xp"])
 	state.reputation = 40
 	state.veteran_survived = true
 	state.phase = "summary"

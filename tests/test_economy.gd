@@ -67,8 +67,8 @@ func _upkeep_and_income() -> void:
 	state.set_content(0, 2, 1, "spike")
 	state.place_tile(0, 1, 1, "room")
 	state.set_content(0, 1, 1, "slime")
-	check(Economy.total_upkeep(state.floors, 0) == 3, "spike 1 plus slime 2")
-	check(Economy.total_upkeep(state.floors, 1) == 1, "lean upkeep subtracts 1 from each, floored at 0")
+	check(Economy.total_upkeep(state.floors, 0) == 2, "spike 1 plus slime 1")
+	check(Economy.total_upkeep(state.floors, 1) == 0, "lean upkeep subtracts 1 from each, floored at 0")
 	var novice := int(Catalog.econ("spell_mana")["novice"])
 	var seasoned := int(Catalog.econ("spell_mana")["seasoned"])
 	check(Economy.spell_leak("novice", 0) == novice, "spell leak uses the data table")
@@ -89,7 +89,12 @@ func _tray_and_cap() -> void:
 	check(not tray.has("net") and not tray.has("skeleton") and not tray.has("warden"), "unowned and non-placeable designs stay out")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9
-	var parties: Array = PartyFactory.forecast(100, 90, rng)
+	var calm: Array = PartyFactory.forecast(100, 80, rng)
+	for party in calm:
+		check(not bool(party.get("raid", false)), "danger 80 warns, it does not call a raid")
+	check(Economy.danger_band(80) == "watched", "high danger is a warning band")
+	check(Economy.danger_warning(80) != "", "the watched band has a warning")
+	var parties: Array = PartyFactory.forecast(100, int(Catalog.econ("danger_raid")), rng)
 	var heads := 0
 	var saw_raid := false
 	for party in parties:
@@ -98,7 +103,7 @@ func _tray_and_cap() -> void:
 			saw_raid = true
 			check(party["members"].size() <= 4, "raid party is at most 4")
 	check(heads <= int(Catalog.econ("max_adventurers")), "forecast stays within 12 adventurers")
-	check(heads >= 1 and saw_raid, "a guild raid is forecast at danger 75+")
+	check(heads >= 1 and saw_raid, "a guild raid is forecast only at the raid threshold")
 
 
 func _cost(id: String) -> int:

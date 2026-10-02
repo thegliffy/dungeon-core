@@ -115,6 +115,16 @@ func show_summary(state: GameState) -> void:
 	box.add_child(_label("Danger  %+d    now %d %s" % [int(night.get("danger_delta", 0)), state.danger, Economy.danger_band(state.danger)], 20, Color("e07070")))
 	var upkeep := Economy.total_upkeep(state.floors, int(state.upgrades.get("lean_upkeep", 0)))
 	box.add_child(_label("Dawn upkeep %d, then +%d trickle." % [upkeep, int(Catalog.econ("daily_trickle"))], 16, Color("b3a394")))
+	var quiet := Economy.starvation_warning(state.starvation_days)
+	var after_upkeep := maxi(0, state.mana - upkeep)
+	if int(night.get("visitors", 0)) == 0 and after_upkeep == 0:
+		var next_days := state.starvation_days + 1
+		quiet = Economy.starvation_warning(next_days)
+	if quiet != "":
+		box.add_child(_label(quiet, 16, Color("f0c14a")))
+	var watch := Economy.danger_warning(state.danger)
+	if watch != "":
+		box.add_child(_label(watch, 16, Color("e07070")))
 	box.add_child(_label("Parties", 18, Color("f0c14a")))
 	var reports: Array = night.get("reports", [])
 	if reports.is_empty():
@@ -172,7 +182,7 @@ func show_fail(state: GameState) -> void:
 		box.add_child(_label("A party beat the Warden and broke the core. The run is over.", 20, Color("f4ecdc")))
 	else:
 		box.add_child(_title("The dungeon starves"))
-		box.add_child(_label("Three days with no visitors and no mana. The halls go dark.", 20, Color("f4ecdc")))
+		box.add_child(_label("%d quiet dawns with no mana and no visitors. The halls go dark." % int(Catalog.econ("starvation_days")), 20, Color("f4ecdc")))
 	box.add_child(_label("Owned designs reset with the run. You begin again at rank G.", 18, Color("b3a394")))
 	var button := _button("Begin again at rank G", "fail_restart")
 	box.add_child(button)

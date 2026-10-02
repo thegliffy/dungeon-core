@@ -77,13 +77,33 @@ static func clamp_meter(value: int) -> int:
 
 
 static func danger_band(danger: int) -> String:
-	if danger >= 75:
+	if danger >= int(Catalog.econ("danger_raid")):
 		return "raid"
-	if danger >= 50:
+	if danger >= int(Catalog.econ("danger_watched")):
+		return "watched"
+	if danger >= int(Catalog.econ("danger_deadly")):
 		return "deadly"
-	if danger >= 20:
+	if danger >= int(Catalog.econ("danger_challenging")):
 		return "challenging"
 	return "safe"
+
+
+static func danger_warning(danger: int) -> String:
+	var band := danger_band(danger)
+	if band == "raid":
+		return "Guild raid. They came for the core."
+	if band == "watched":
+		return "The guild is watching. A raid waits until Danger %d." % int(Catalog.econ("danger_raid"))
+	return ""
+
+
+static func starvation_warning(days: int) -> String:
+	if days <= 0:
+		return ""
+	var left := int(Catalog.econ("starvation_days")) - days
+	if days <= 2:
+		return "Soft warning: no mana and no visitors. Rest the halls for free. %d quiet dawns left." % left
+	return "Still broke and empty. Rest the halls, or the run ends in %d dawns." % left
 
 
 static func party_slots(reputation: int) -> int:

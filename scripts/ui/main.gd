@@ -23,6 +23,7 @@ var card_row: HBoxContainer
 var card_offset := 0.0
 var gates_button: Button
 var shop_button: Button
+var rest_button: Button
 var build_tray: Control
 var visit_tray: Control
 var log_label: RichTextLabel
@@ -181,9 +182,14 @@ func _make_build_tray() -> Control:
 	gates_button = _gold_button("Open the Gates")
 	gates_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buttons.add_child(gates_button)
+	rest_button = _gold_button("Rest the halls")
+	rest_button.visible = false
+	rest_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	buttons.add_child(rest_button)
 	hint = Label.new()
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.add_theme_color_override("font_color", Color("b3a394"))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.text = "Tap a card, then a cell."
 	box.add_child(hint)
 	card_window = Control.new()
@@ -351,6 +357,9 @@ func _tap(point: Vector2) -> void:
 		return
 	if _hit_button(gates_button, point):
 		_press_gates()
+		return
+	if rest_button.visible and _hit_button(rest_button, point):
+		_apply(Game.state.rest_halls())
 		return
 	var floor_hit := _floor_tap(point)
 	if floor_hit >= 0:
@@ -607,12 +616,19 @@ func _sync(force_phase: bool) -> void:
 	_rebuild_floors(state)
 	_rebuild_cards(state)
 	var gates := state.can_open_gates()
+	var quiet := Economy.starvation_warning(state.starvation_days)
+	var watch := Economy.danger_warning(state.danger)
+	rest_button.visible = state.phase == "build" and state.starvation_days > 0
 	if gates.ok:
 		gates_button.text = "Open the Gates"
-		hint.text = "Path reaches the Boss Room. Upkeep %d." % Economy.total_upkeep(state.floors, int(state.upgrades.get("lean_upkeep", 0)))
+		hint.text = "No timer. Upkeep %d, dawn +%d." % [Economy.total_upkeep(state.floors, int(state.upgrades.get("lean_upkeep", 0))), int(Catalog.econ("daily_trickle"))]
 	else:
 		gates_button.text = "End the day"
 		hint.text = str(gates.reason)
+	if quiet != "":
+		hint.text = quiet
+	elif watch != "":
+		hint.text = watch
 	if selected_id != "":
 		hint.text = "Selected %s. Tap a cell, or the card again to cancel." % Catalog.design(selected_id).get("name", selected_id)
 	build_tray.visible = state.phase == "build"
@@ -691,8 +707,11 @@ func _log(line: String) -> void:
 
 
 func _forecast_text(state: GameState) -> String:
+	var prefix := ""
+	if Economy.danger_band(state.danger) == "watched":
+		prefix = "Guild watch. "
 	if state.forecast.is_empty():
-		return "Tonight: no visitors."
+		return prefix + "Tonight: no visitors."
 	var bits: PackedStringArray = []
 	for party in state.forecast:
 		var members: Array = party.get("members", [])
@@ -701,7 +720,7 @@ func _forecast_text(state: GameState) -> String:
 		var lead: Dictionary = members[0]
 		var tag := "RAID " if bool(party.get("raid", false)) else ""
 		bits.append("%s%s %s ×%d" % [tag, str(party.get("band", "")), str(lead.get("cls", "")), members.size()])
-	return "Tonight: " + ", ".join(bits)
+	return prefix + "Tonight: " + ", ".join(bits)
 
 
 func _rebuild_cards(state: GameState) -> void:

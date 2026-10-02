@@ -237,6 +237,19 @@ func open_gates() -> Dictionary:
 	return _run_night(forecast.size())
 
 
+func rest_halls() -> Dictionary:
+	if phase != "build":
+		return _no("The day has already moved on.")
+	if starvation_days <= 0:
+		return _no("The dungeon is not going quiet.")
+	starvation_days = 0
+	var gift := int(Catalog.econ("daily_trickle"))
+	if mana < gift:
+		mana = gift
+	_sync_rng()
+	return {"ok": true, "reason": ""}
+
+
 func end_day_without_visitors() -> Dictionary:
 	if phase != "build":
 		return _no("The day has already moved on.")

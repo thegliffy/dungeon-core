@@ -3,21 +3,21 @@
   "ranks": {
     "G": {"xp": 0, "rep": 0, "trial": "", "trial_count": 0, "offers": []},
     "F": {
-      "xp": 100,
+      "xp": 160,
       "rep": 15,
       "trial": "happy_exits",
       "trial_count": 5,
       "offers": ["spell_mana", "gentle_kills", "core_hp"]
     },
     "E": {
-      "xp": 300,
+      "xp": 480,
       "rep": 25,
       "trial": "",
       "trial_count": 0,
       "offers": ["gentle_kills", "core_hp", "lean_upkeep"]
     },
     "D": {
-      "xp": 700,
+      "xp": 1100,
       "rep": 35,
       "trial": "survive_veteran",
       "trial_count": 1,

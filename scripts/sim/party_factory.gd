@@ -6,12 +6,12 @@ static func forecast(reputation: int, danger: int, rng: RandomNumberGenerator) -
 	var parties: Array = []
 	var heads := 0
 	var cap := int(Catalog.econ("max_adventurers"))
-	if danger >= 75:
+	if danger >= int(Catalog.econ("danger_raid")):
 		var raid := make_party(rng, "veteran", 4, true)
 		parties.append(raid)
 		heads += 4
 	var slots := Economy.party_slots(reputation)
-	if danger >= 75:
+	if danger >= int(Catalog.econ("danger_raid")):
 		slots = maxi(0, slots - 1)
 	elif slots == 0 and danger < 30:
 		var num := int(Catalog.econ("pity_chance_num"))
@@ -80,7 +80,7 @@ static func _size_for(band_name: String, rng: RandomNumberGenerator) -> int:
 			return rng.randi_range(1, 2)
 		"challenging":
 			return rng.randi_range(2, 3)
-		"deadly":
+		"deadly", "watched":
 			return rng.randi_range(2, 4)
 		_:
 			return rng.randi_range(2, 3)
@@ -92,7 +92,7 @@ static func _level_for(band_name: String, rng: RandomNumberGenerator) -> String:
 			return "novice"
 		"challenging":
 			return "seasoned" if rng.randi_range(1, 100) <= 40 else "novice"
-		"deadly":
+		"deadly", "watched":
 			return "veteran" if rng.randi_range(1, 100) <= 55 else "seasoned"
 		"raid":
 			return "veteran"
@@ -112,7 +112,7 @@ static func _class_for(band_name: String, rng: RandomNumberGenerator, raid: bool
 			if roll <= 80:
 				return "rogue"
 			return "mage"
-		"deadly", "raid":
+		"deadly", "watched", "raid":
 			if roll <= 40:
 				return "mage"
 			if roll <= 70:

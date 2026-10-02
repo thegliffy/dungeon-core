@@ -11,7 +11,9 @@ The authoritative rules are in [docs/v0-spec.md](docs/v0-spec.md). [docs/design-
 3. **Night.** Parties walk the dungeon on their own. Watch at 1×, 2×, or 4×, pause, or skip. Spells feed the core. Kills pay mana and core XP and raise Danger.
 4. **Summary.** Mana, core XP, Reputation, and Danger update, then the next dawn begins. Upkeep is paid before the daily trickle. A rank-up offers one of three core upgrades. Reaching rank D completes v0; the run can continue.
 
-Failing (the core is destroyed, or three dawns pass with no mana and no visitors) restarts the run at rank G. There is one save, rewritten after every action.
+Failing restarts the run at rank G. There is one save, rewritten after every action.
+
+The pace is slow on purpose. The build phase has no timer. Dawn always adds a small mana trickle, and upkeep is 1 per trap or monster, so a quiet day does not spiral. Rank targets are meant to take a while. Starvation is a soft warning first and ends the run only after 8 dawns with no mana and no visitors; **Rest the halls** clears that warning for free. A guild raid, and the core-destroyed fail, wait until Danger 90. From 70 the game warns that the guild is watching. A careful player who is not farming kills should not lose.
 
 ## v0.1.0
 

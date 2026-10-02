@@ -49,16 +49,26 @@ func _starve() -> void:
 	state.forecast = []
 	for index in 3:
 		state.floors[0]["cells"]["0,%d" % index] = {"kind": "room", "content": "golem", "count": 1}
-	for round in 3:
+	var limit := int(Catalog.econ("starvation_days"))
+	check(limit >= 7, "starvation waits through a long quiet stretch")
+	for round in limit:
 		state.phase = "summary"
 		state.night = {"visitors": 0}
 		state.mana = 0
 		var result: Dictionary = state.continue_from_summary()
-		if round < 2:
-			check(result.phase != "fail", "starvation needs three broke, empty days (dawn %d)" % (round + 1))
+		if round < limit - 1:
+			check(result.phase != "fail", "a warning dawn does not end the run (dawn %d)" % (round + 1))
 			check(state.starvation_days == round + 1, "the counter advances")
+			check(Economy.starvation_warning(state.starvation_days) != "", "the quiet stretch warns before it fails")
 		else:
-			check(result.phase == "fail" and state.fail_reason == "starvation", "the third empty broke dawn ends the run")
+			check(result.phase == "fail" and state.fail_reason == "starvation", "only the last quiet dawn ends the run")
+	var resting := GameState.new()
+	resting.new_run(53)
+	resting.starvation_days = 3
+	resting.mana = 0
+	resting.phase = "build"
+	check(resting.rest_halls().ok, "resting the halls is free")
+	check(resting.starvation_days == 0 and resting.mana == int(Catalog.econ("daily_trickle")), "rest clears the warning and leaves a little mana")
 	state.mana = 30
 	state.starvation_days = 2
 	state.phase = "summary"
