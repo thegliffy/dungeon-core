@@ -65,5 +65,31 @@
   "difficulty_danger_cap": 6,
   "visit_xp_trap": 4,
   "visit_xp_clear": 8,
-  "visit_xp_boss": 14
+  "visit_xp_boss": 14,
+  "evo_xp_survive": 12,
+  "evo_star_xp": [20, 50],
+  "evo_stat_pct": 25,
+  "village_name": "Briar Rest",
+  "village_interest": 60,
+  "village_stages": [
+    {"id": "camp", "name": "Camp", "days": 0, "pop": 6, "slots": 0, "quality": 0, "dawn_mana": 0, "perk": "A cookfire. No perk yet."},
+    {"id": "hamlet", "name": "Hamlet", "days": 3, "pop": 12, "slots": 0, "quality": 0, "dawn_mana": 2, "perk": "Warm pots. Dawn +2 mana."},
+    {"id": "village", "name": "Village", "days": 7, "pop": 20, "slots": 1, "quality": 0, "dawn_mana": 2, "perk": "An extra party, when the hall can hold them."},
+    {"id": "town", "name": "Town", "days": 12, "pop": 34, "slots": 1, "quality": 1, "dawn_mana": 4, "perk": "One visiting party steps up a band. Dawn +4 mana."}
+  ],
+  "grade_interest_pivot": 50,
+  "grade_interest_div": 5,
+  "grade_bands": [
+    {"id": "hearth", "name": "Hearth", "below": 20, "mix": "safe"},
+    {"id": "murmur", "name": "Murmur", "below": 50, "mix": "challenging"},
+    {"id": "banner", "name": "Banner", "below": 70, "mix": "deadly"},
+    {"id": "oath", "name": "Oath", "below": 90, "mix": "watched"},
+    {"id": "march", "name": "March", "below": 999, "mix": "raid"}
+  ],
+  "rival_min_gap": 10,
+  "rival_max_gap": 15,
+  "rival_draw_days": 3,
+  "rival_goal_floor": 16,
+  "rival_reward": 40,
+  "rival_names": ["Ashvault", "Mothdeep", "Cinderwell"]
 }

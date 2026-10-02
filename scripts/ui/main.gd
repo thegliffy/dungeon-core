@@ -1,6 +1,6 @@
 extends Control
 
-const HUD_H := 96
+const HUD_H := 122
 const FORE_H := 36
 const TRAY_H := 188
 
@@ -14,6 +14,9 @@ var hud_core: Label
 var hud_xp: Label
 var hud_rep: Label
 var hud_danger: Label
+var hud_grade: Label
+var village_button: Button
+var mote_button: Button
 var xp_bar: ProgressBar
 var forecast_label: Label
 var stats_button: Button
@@ -114,6 +117,19 @@ func _build_ui() -> void:
 	hud_danger = _metric(row4, "Danger 0", 16, Color("e07070"))
 	hud_danger.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hud_danger.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var row5 := HBoxContainer.new()
+	row5.add_theme_constant_override("separation", 8)
+	hud_box.add_child(row5)
+	hud_grade = _metric(row5, "Hearth", 16, Color("f0c14a"))
+	hud_grade.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	village_button = _gold_button("Camp · 6")
+	village_button.custom_minimum_size = Vector2(168, 30)
+	village_button.add_theme_font_size_override("font_size", 14)
+	row5.add_child(village_button)
+	mote_button = _gold_button("Mote")
+	mote_button.custom_minimum_size = Vector2(96, 30)
+	mote_button.add_theme_font_size_override("font_size", 14)
+	row5.add_child(mote_button)
 
 	var fore := PanelContainer.new()
 	fore.custom_minimum_size = Vector2(0, FORE_H)
@@ -359,6 +375,17 @@ func _tap(point: Vector2) -> void:
 	if _hit_button(stats_button, point):
 		screens_ui.show_dungeon(Game.state)
 		return
+	if _hit_button(village_button, point):
+		screens_ui.show_village(Game.state)
+		return
+	if _hit_button(mote_button, point):
+		Game.state.tips_enabled = not Game.state.tips_enabled
+		Game.save()
+		_sync(false)
+		return
+	if hud_grade.get_global_rect().has_point(point):
+		screens_ui.show_grade(Game.state)
+		return
 	if forecast_label.get_global_rect().has_point(point):
 		screens_ui.show_forecast(Game.state)
 		return
@@ -496,13 +523,16 @@ func _open_radial(floor: int, col: int, row: int) -> void:
 		can_upgrade = Game.state.owned.has(nxt)
 		upgrade_label = "Upgrade %d" % Economy.upgrade_cost(content, nxt)
 	var player_tile := str(cell.get("kind", "")) in ["hallway", "room"]
-	var origin: Vector2 = grid.cell_center_global(col, row)
-	screens_ui.show_radial(origin - screens_ui.global_position, [
+	var actions: Array = [
 		{"id": "upgrade", "label": upgrade_label, "enabled": can_upgrade},
 		{"id": "move", "label": "Move", "enabled": player_tile},
 		{"id": "slot", "label": "Slot", "enabled": player_tile},
 		{"id": "remove", "label": "Remove", "enabled": player_tile},
-	])
+	]
+	if str(cell.get("kind", "")) == "room" and int(cell.get("stars", 0)) >= 2:
+		actions.append({"id": "promote", "label": "Promote", "enabled": true})
+	var origin: Vector2 = grid.cell_center_global(col, row)
+	screens_ui.show_radial(origin - screens_ui.global_position, actions)
 	grid.queue_redraw()
 
 
@@ -523,6 +553,9 @@ func _radial(action: String) -> void:
 		_toast("Tap a connected empty cell.")
 	elif action == "slot":
 		_open_slot()
+	elif action == "promote":
+		_apply(Game.state.promote_monster(radial_at.x, radial_at.y, radial_at.z))
+		grid.selected = Vector2i(-1, -1)
 	grid.queue_redraw()
 
 
@@ -587,10 +620,11 @@ func _info_for(floor: int, col: int, row: int) -> String:
 		"stairs":
 			body = "Down to the next floor. Fixed. Parties that reach it continue below."
 		"boss":
-			var warden := "warden_ii" if Game.state.boss_tier >= 2 else "warden"
-			var spec := Catalog.design(warden)
-			title = str(spec.get("name", "Warden"))
-			body = "%s\nHP %d · damage %d.\nEvery party must beat the Warden to touch the core." % [spec.get("blurb", ""), int(spec.get("hp", 0)), int(spec.get("dmg", 0))]
+			var stats := Economy.boss_stats(Game.state.boss_tier, Game.state.promoted)
+			title = str(stats["title"])
+			body = "HP %d · damage %d.\nEvery party must beat the boss room to touch the core." % [int(stats["hp"]), int(stats["dmg"])]
+			if str(Game.state.promoted.get("name", "")) != "":
+				body += "\n%s leads here, added onto the Warden." % str(Game.state.promoted.get("name", ""))
 		"core":
 			title = "Dungeon Core"
 			body = "HP %d/%d. A party that beats the Warden attacks it. It fully regenerates each dawn. If it hits 0, the run ends." % [Game.state.core_hp, Game.state.core_hp_max]
@@ -605,6 +639,9 @@ func _info_for(floor: int, col: int, row: int) -> String:
 				body += "\n\n%s\nUpkeep %d / day." % [spec.get("blurb", ""), Economy.content_upkeep(content, int(Game.state.upgrades.get("lean_upkeep", 0)))]
 				if kind == "room":
 					body += " Group of %d." % int(cell.get("count", 1))
+					body += "\nStars %d · monster XP %d." % [int(cell.get("stars", 0)), int(cell.get("mxp", 0))]
+					if int(cell.get("stars", 0)) >= 2:
+						body += "\nTwo stars. Promote sends them to lead the boss room."
 			else:
 				body += "\nSlot is empty."
 		_:
@@ -632,7 +669,12 @@ func _sync(force_phase: bool) -> void:
 		xp_bar.max_value = maxi(1, need)
 		xp_bar.value = mini(state.core_xp, need)
 	hud_rep.text = "Rep %d" % state.reputation
-	hud_danger.text = "Danger %d %s" % [state.danger, Economy.danger_band(state.danger).capitalize()]
+	hud_danger.text = "Danger %d" % state.danger
+	hud_grade.text = Economy.grade_name(state.guild_grade)
+	var stage := Economy.village_info(state.village_days)
+	village_button.text = "%s · %d" % [str(stage.get("name", "Camp")), int(stage.get("pop", 0))]
+	mote_button.text = "Mote" if state.tips_enabled else "Mote off"
+	grid.boss_name = str(state.promoted.get("name", ""))
 	forecast_label.text = _forecast_text(state)
 	vignette.level = clampf(float(state.danger) / 100.0, 0.0, 1.0) * 0.72
 	vignette.queue_redraw()
@@ -645,8 +687,9 @@ func _sync(force_phase: bool) -> void:
 	_rebuild_cards(state)
 	var gates := state.can_open_gates()
 	var quiet := Economy.starvation_warning(state.starvation_days)
-	var watch := Economy.danger_warning(state.danger)
+	var watch := Economy.grade_warning(state.guild_grade)
 	var hype := Economy.interest_warning(state.interest)
+	var mote := Economy.companion_tip(state.floors, state.rival) if state.tips_enabled else ""
 	rest_button.visible = state.phase == "build" and state.starvation_days > 0
 	var base := str(gates.reason)
 	if gates.ok:
@@ -662,6 +705,8 @@ func _sync(force_phase: bool) -> void:
 		hint.text = watch
 	elif hype != "":
 		hint.text = hype
+	elif mote != "":
+		hint.text = mote
 	else:
 		hint.text = base
 	build_tray.visible = state.phase == "build"
@@ -742,8 +787,14 @@ func _log(line: String) -> void:
 
 func _forecast_text(state: GameState) -> String:
 	var prefix := ""
-	if Economy.danger_band(state.danger) == "watched":
-		prefix = "Guild watch. "
+	if state.guild_grade == "oath":
+		prefix = "Guild oath. "
+	elif state.guild_grade == "march":
+		prefix = "Guild march. "
+	if str(state.rival.get("kind", "")) == "draw" and int(state.rival.get("days", 0)) > 0:
+		prefix += "%s draws visitors. " % str(state.rival.get("name", "A rival"))
+	elif str(state.rival.get("kind", "")) == "challenge" and not bool(state.rival.get("resolved", false)):
+		prefix += "%s's mark %d. " % [str(state.rival.get("name", "A rival")), int(state.rival.get("goal", 0))]
 	if state.forecast.is_empty():
 		return prefix + "Tonight: no visitors."
 	var bits: PackedStringArray = []
@@ -982,10 +1033,28 @@ func _screenshots() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_layout_grid()
+	Game.state.note_absorb("rogue", 1)
+	Game.state.note_absorb("warrior", 1)
+	_sync(true)
+	screens_ui.show_shop(Game.state)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if screens_ui.shop_content != null:
+		screens_ui.shop_content.position.y = -416.0
+	await get_tree().process_frame
+	await _capture(dir.path_join("08-absorb.png"))
+	screens_ui.hide_shop()
 	_dress_for_shot()
 	_sync(true)
 	_layout_grid()
 	await _capture(dir.path_join("01-build.png"))
+	await _capture(dir.path_join("09-evolved.png"))
+	screens_ui.show_village(Game.state)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _capture(dir.path_join("10-village.png"))
+	screens_ui.hide_board()
 	screens_ui.show_dungeon(Game.state)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -1015,6 +1084,7 @@ func _screenshots() -> void:
 		await get_tree().process_frame
 		await get_tree().process_frame
 		await _capture(dir.path_join("07-summary.png"))
+		await _capture(dir.path_join("11-recap.png"))
 	screens_ui._summary.visible = false
 	shown_phase = Game.state.phase
 	screens_ui.show_shop(Game.state)
@@ -1034,8 +1104,13 @@ func _dress_for_shot() -> void:
 	Game.state.set_content(0, 1, 4, "slime")
 	Game.state.place_tile(0, 3, 5, "room")
 	Game.state.set_content(0, 3, 5, "slime")
+	Game.state.note_absorb("rogue", 2)
 	Game.state.buy_design("net")
 	Game.state.set_content(0, 2, 5, "net")
+	Game.state.grant_monster_xp(0, 1, 4, 50)
+	Game.state.grant_monster_xp(0, 3, 5, 50)
+	Game.state.promote_monster(0, 3, 5)
+	Game.state.village_days = 7
 
 
 func _capture(path: String) -> void:

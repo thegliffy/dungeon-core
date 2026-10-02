@@ -8,6 +8,7 @@ var marks: Array = []
 var tokens: Array = []
 var core_hp: int = 0
 var boss_tier: int = 1
+var boss_name: String = ""
 
 const TILE := 96
 
@@ -103,12 +104,24 @@ func _draw() -> void:
 				var tier := int(Catalog.design(content).get("tier", 1))
 				if tier > 1:
 					draw_string(ArtBank.bold, origin + Vector2(62, 24), "II", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("fff4d2"))
+				var stars := int(cell.get("stars", 0))
+				if stars > 0:
+					var mark := ""
+					for _s in stars:
+						mark += "★"
+					draw_rect(Rect2(origin + Vector2(4, 4), Vector2(8 + 16 * stars, 20)), Color(0.07, 0.04, 0.1, 0.88))
+					draw_string(ArtBank.bold, origin + Vector2(6, 20), mark, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("f0c14a"))
 			if kind == "boss":
 				var boss_icon := ArtBank.tex("icons", "warden")
 				if boss_icon != null:
-					draw_texture_rect(boss_icon, Rect2(origin + Vector2(16, 10), Vector2(64, 64)), false)
+					draw_texture_rect(boss_icon, Rect2(origin + Vector2(16, 8), Vector2(64, 58)), false)
 				var label := "II" if boss_tier >= 2 else "I"
-				draw_string(ArtBank.bold, origin + Vector2(8, 22), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("fff4d2"))
+				if boss_name != "":
+					label = boss_name
+					draw_rect(Rect2(origin + Vector2(2, 68), Vector2(TILE - 4, 26)), Color(0.07, 0.04, 0.1, 0.92))
+					draw_string(ArtBank.bold, origin + Vector2(2, 87), label, HORIZONTAL_ALIGNMENT_CENTER, TILE - 4, 13, Color("f0c14a"))
+				else:
+					draw_string(ArtBank.bold, origin + Vector2(6, 86), label, HORIZONTAL_ALIGNMENT_LEFT, 84, 14, Color("fff4d2"))
 			if kind == "core":
 				draw_string(ArtBank.bold, origin + Vector2(8, 88), str(core_hp), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("f4ecdc"))
 			if selected.x == col and selected.y == row:

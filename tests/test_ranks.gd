@@ -24,7 +24,9 @@ func run() -> int:
 	var pick: String = state.pending_offers[0]
 	check(state.choose_upgrade(pick).ok, "the pick applies")
 	check(state.rank == "F" and state.upgrades.has(pick), "rank is now F and the upgrade stuck")
-	check(RankRules.shop_status(state.view(), "glyph") == "buyable", "glyph is for sale, not owned")
+	check(RankRules.shop_status(state.view(), "glyph") == "locked", "glyph wants absorbed mages")
+	state.note_absorb("mage", 2)
+	check(RankRules.shop_status(state.view(), "glyph") == "buyable", "glyph is for sale once absorbed, not owned")
 	check(not state.owned.has("glyph"), "ranking up does not give the design")
 	check(RankRules.shop_status(state.view(), "golem") == "locked", "golem still wants rank E")
 	state.reputation = 0
