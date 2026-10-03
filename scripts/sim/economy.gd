@@ -123,7 +123,7 @@ static func difficulty_of(design_id: String) -> int:
 	return int(Catalog.design(design_id).get("difficulty", 0))
 
 
-static func dungeon_difficulty(floors: Array, boss_tier: int) -> int:
+static func dungeon_difficulty(floors: Array, boss_tier: int, promoted_design: String = "") -> int:
 	var total := 0
 	for floor in floors:
 		var cells: Dictionary = floor["cells"]
@@ -132,6 +132,8 @@ static func dungeon_difficulty(floors: Array, boss_tier: int) -> int:
 			total += difficulty_of(str(cell.get("content", "")))
 	var boss_id := "warden_ii" if boss_tier >= 2 else "warden"
 	total += difficulty_of(boss_id)
+	if promoted_design != "":
+		total += difficulty_of(promoted_design)
 	return total
 
 
@@ -268,6 +270,183 @@ static func party_sheet(party: Dictionary) -> Dictionary:
 		"visit_xp": int(party.get("visit_xp", 0)),
 		"members": copies,
 	}
+
+
+static func absorb_key(design_id: String) -> String:
+	if design_id.ends_with("_ii"):
+		return design_id.trim_suffix("_ii")
+	return design_id
+
+
+static func absorb_ready(design: Dictionary, absorb: Dictionary) -> bool:
+	if str(design.get("source", "rank")) != "absorb":
+		return true
+	return int(absorb.get(str(design.get("absorb_type", "")), 0)) >= int(design.get("absorb_need", 1))
+
+
+static func source_text(design: Dictionary, absorb: Dictionary) -> String:
+	if str(design.get("source", "rank")) == "absorb":
+		var need := int(design.get("absorb_need", 1))
+		var have := int(absorb.get(str(design.get("absorb_type", "")), 0))
+		var label := str(design.get("absorb_label", "foes"))
+		if have < need:
+			return "Absorb %d %s: %d/%d" % [need, label, have, need]
+		return "Absorb %d %s" % [need, label]
+	return "Rank %s" % str(design.get("rank", "G"))
+
+
+static func stars_for(xp: int) -> int:
+	var cuts: Array = Catalog.econ("evo_star_xp")
+	var stars := 0
+	for cut in cuts:
+		if xp >= int(cut):
+			stars += 1
+	return mini(stars, cuts.size())
+
+
+static func scaled_stat(base: int, stars: int) -> int:
+	var pct := stars * int(Catalog.econ("evo_stat_pct"))
+	return int(base * (100 + pct) / 100.0)
+
+
+static func boss_stats(boss_tier: int, promoted: Dictionary) -> Dictionary:
+	var boss_id := "warden_ii" if boss_tier >= 2 else "warden"
+	var design := Catalog.design(boss_id)
+	var hp := int(design.get("hp", 1))
+	var dmg := int(design.get("dmg", 1))
+	var title := str(design.get("name", "Warden"))
+	if not promoted.is_empty() and str(promoted.get("name", "")) != "":
+		hp += int(promoted.get("hp", 0))
+		dmg += int(promoted.get("dmg", 0))
+		title = str(promoted.get("name", title))
+	return {
+		"id": boss_id,
+		"hp": hp,
+		"dmg": dmg,
+		"title": title,
+		"fear": int(design.get("fear", 14)),
+	}
+
+
+static func village_info(days: int) -> Dictionary:
+	var stages: Array = Catalog.econ("village_stages")
+	var picked: Dictionary = stages[0]
+	for stage in stages:
+		var info: Dictionary = stage
+		if days >= int(info.get("days", 0)):
+			picked = info
+	return picked
+
+
+static func guild_score(danger: int, interest: int) -> int:
+	var pivot := int(Catalog.econ("grade_interest_pivot"))
+	var div := int(Catalog.econ("grade_interest_div"))
+	var extra := 0
+	if div > 0 and interest < pivot:
+		extra = int((pivot - interest) / float(div))
+	return danger + extra
+
+
+static func grade_for_score(score: int) -> String:
+	var bands: Array = Catalog.econ("grade_bands")
+	for band in bands:
+		var info: Dictionary = band
+		if score < int(info.get("below", 999)):
+			return str(info.get("id", "hearth"))
+	var last: Dictionary = bands[bands.size() - 1]
+	return str(last.get("id", "march"))
+
+
+static func grade_index(grade: String) -> int:
+	var bands: Array = Catalog.econ("grade_bands")
+	for i in bands.size():
+		var info: Dictionary = bands[i]
+		if str(info.get("id", "")) == grade:
+			return i
+	return 0
+
+
+static func grade_name(grade: String) -> String:
+	var bands: Array = Catalog.econ("grade_bands")
+	for band in bands:
+		var info: Dictionary = band
+		if str(info.get("id", "")) == grade:
+			return str(info.get("name", grade))
+	return grade.capitalize()
+
+
+static func grade_mix(grade: String) -> String:
+	var bands: Array = Catalog.econ("grade_bands")
+	for band in bands:
+		var info: Dictionary = band
+		if str(info.get("id", "")) == grade:
+			return str(info.get("mix", "safe"))
+	return "safe"
+
+
+static func step_grade(current: String, target: String) -> String:
+	var bands: Array = Catalog.econ("grade_bands")
+	var at := grade_index(current)
+	var goal := grade_index(target)
+	if at == goal:
+		var info: Dictionary = bands[at]
+		return str(info.get("id", current))
+	var nxt := at + (1 if goal > at else -1)
+	var stepped: Dictionary = bands[nxt]
+	return str(stepped.get("id", current))
+
+
+static func grade_warning(grade: String) -> String:
+	if grade == "march":
+		return "Guild notice: March. A raid is on the road."
+	if grade == "oath":
+		return "Guild notice: Oath. A March, and a raid, waits if this grade climbs."
+	return ""
+
+
+static func bump_band(band: String) -> String:
+	if band == "novice":
+		return "seasoned"
+	if band == "seasoned":
+		return "veteran"
+	return band
+
+
+static func rival_goal(mana_per_day: int) -> int:
+	return maxi(int(Catalog.econ("rival_goal_floor")), mana_per_day)
+
+
+static func companion_tip(floors: Array, rival: Dictionary) -> String:
+	if str(rival.get("kind", "")) == "draw" and int(rival.get("days", 0)) > 0:
+		return "%s is drawing parties away for %d days." % [str(rival.get("name", "A rival")), int(rival.get("days", 0))]
+	if str(rival.get("kind", "")) == "challenge" and not bool(rival.get("resolved", false)):
+		return "%s posts a mark: earn %d mana tonight." % [str(rival.get("name", "A rival")), int(rival.get("goal", 0))]
+	for floor in floors:
+		var cells: Dictionary = floor["cells"]
+		for id in cells.keys():
+			var cell: Dictionary = cells[id]
+			if str(cell.get("kind", "")) != "hallway" or str(cell.get("content", "")) != "":
+				continue
+			var bits: PackedStringArray = str(id).split(",")
+			var row := bits[1] if bits.size() > 1 else str(id)
+			return "Hallway %s has no trap." % row
+	for floor in floors:
+		var cells: Dictionary = floor["cells"]
+		for id in cells.keys():
+			var cell: Dictionary = cells[id]
+			if str(cell.get("kind", "")) != "room" or str(cell.get("content", "")) != "":
+				continue
+			var bits: PackedStringArray = str(id).split(",")
+			var row := bits[1] if bits.size() > 1 else str(id)
+			return "Room on row %s has no monsters." % row
+	return ""
+
+
+static func companion_recap(mana: int, xp: int, happy: int, fled: int, dead: int, kills: int, danger_delta: int, danger: int, interest: int, grade: String) -> String:
+	var line1 := "Mote: +%d mana, +%d core XP." % [mana, xp]
+	var line2 := "%d left happy, %d fled, %d died. Kills %d." % [happy, fled, dead, kills]
+	var line3 := "Danger %+d to %d. Interest %d. Grade %s." % [danger_delta, danger, interest, grade_name(grade)]
+	return "%s\n%s\n%s" % [line1, line2, line3]
 
 
 static func party_block(party: Dictionary) -> String:

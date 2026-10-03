@@ -73,4 +73,7 @@ static func shop_status(state: Dictionary, design_id: String) -> String:
 		return "owned"
 	if Catalog.rank_index(str(state.get("rank", "G"))) < Catalog.rank_index(str(design.get("rank", "G"))):
 		return "locked"
+	var absorb: Dictionary = state.get("absorb", {})
+	if not Economy.absorb_ready(design, absorb):
+		return "locked"
 	return "buyable"

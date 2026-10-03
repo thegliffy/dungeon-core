@@ -22,6 +22,13 @@ var kills: int = 0
 var fled_count: int = 0
 var mana_per_day: int = 0
 var xp_per_day: int = 0
+var absorb: Dictionary = {}
+var village_days: int = 0
+var guild_grade: String = "hearth"
+var tips_enabled: bool = true
+var rival: Dictionary = {}
+var rival_gap: int = 12
+var promoted: Dictionary = {}
 var floors: Array = []
 var seed_value: int = 1
 var rng_state: int = 0
@@ -63,6 +70,12 @@ func new_run(run_seed: int) -> void:
 	fled_count = 0
 	mana_per_day = 0
 	xp_per_day = 0
+	absorb = {}
+	village_days = 0
+	tips_enabled = true
+	rival = {}
+	rival_gap = 10 + absi(run_seed) % 6
+	promoted = {}
 	floors = [_floor_one()]
 	seed_value = run_seed
 	phase = "build"
@@ -74,7 +87,8 @@ func new_run(run_seed: int) -> void:
 	night = {}
 	rng.seed = run_seed
 	rng_state = rng.state
-	forecast = PartyFactory.forecast(reputation, danger, interest, rng)
+	guild_grade = Economy.grade_for_score(Economy.guild_score(danger, interest))
+	forecast = _make_forecast()
 	_sync_rng()
 
 
@@ -88,6 +102,7 @@ func view() -> Dictionary:
 		"veteran_survived": veteran_survived,
 		"owned": owned,
 		"floor_count": floors.size(),
+		"absorb": absorb,
 	}
 
 
@@ -285,6 +300,7 @@ func _run_night(visitors: int) -> Dictionary:
 	var hp := core_hp
 	var destroyed := false
 	var parties: Array = forecast if visitors > 0 else []
+	var night_kills := 0
 	for party in parties:
 		if destroyed:
 			break
@@ -293,6 +309,7 @@ func _run_night(visitors: int) -> Dictionary:
 			"boss_tier": boss_tier,
 			"siphon": int(upgrades.get("spell_mana", 0)),
 			"gentle": int(upgrades.get("gentle_kills", 0)),
+			"promoted": promoted,
 		})
 		hp = int(result["core_hp"])
 		mana_earned += int(result["mana"])
@@ -304,6 +321,8 @@ func _run_night(visitors: int) -> Dictionary:
 		if bool(result["veteran_survived"]):
 			veteran_survived = true
 		kills += int(result["kills"])
+		night_kills += int(result["kills"])
+		_apply_spoils(result)
 		if str(result["outcome"]) == "fled":
 			fled_count += 1
 		events.append_array(result["events"])
@@ -321,13 +340,15 @@ func _run_night(visitors: int) -> Dictionary:
 		rep_delta += int(Catalog.econ("empty_rep"))
 	if visitors == 0:
 		rep_delta += int(Catalog.econ("no_visitor_rep"))
-	var difficulty := Economy.dungeon_difficulty(floors, boss_tier)
+	var difficulty := Economy.dungeon_difficulty(floors, boss_tier, str(promoted.get("design", "")))
 	var bonus := Economy.difficulty_bonus(difficulty)
 	mana_earned += int(bonus["mana"])
 	xp_earned += int(bonus["xp"])
 	danger_delta += int(bonus["danger"])
 	mana_earned = Economy.scale_income(mana_earned, interest)
 	xp_earned = Economy.scale_income(xp_earned, interest)
+	var rival_bonus := resolve_challenge(mana_earned)
+	mana_earned += rival_bonus
 	mana += mana_earned
 	core_xp += xp_earned
 	reputation = Economy.clamp_meter(reputation + rep_delta)
@@ -348,6 +369,7 @@ func _run_night(visitors: int) -> Dictionary:
 		"bonus_mana": int(bonus["mana"]),
 		"bonus_xp": int(bonus["xp"]),
 		"bonus_danger": int(bonus["danger"]),
+		"kills": night_kills,
 	}
 	if destroyed or core_hp <= 0:
 		core_hp = 0
@@ -391,7 +413,14 @@ func _dawn() -> Dictionary:
 		_sync_rng()
 		return {"ok": true, "phase": phase}
 	mana += int(Catalog.econ("daily_trickle"))
+	var stage := Economy.village_info(village_days)
+	mana += int(stage.get("dawn_mana", 0))
+	if interest >= int(Catalog.econ("village_interest")):
+		village_days += 1
 	danger = Economy.clamp_meter(danger - int(Catalog.econ("danger_decay")))
+	var target := Economy.grade_for_score(Economy.guild_score(danger, interest))
+	guild_grade = Economy.step_grade(guild_grade, target)
+	tick_rival()
 	spent_today = 0
 	night = {}
 	return _offer_or_build()
@@ -406,7 +435,7 @@ func _offer_or_build() -> Dictionary:
 		_sync_rng()
 		return {"ok": true, "phase": phase, "rank": pending_rank}
 	phase = "build"
-	forecast = PartyFactory.forecast(reputation, danger, interest, rng)
+	forecast = _make_forecast()
 	_sync_rng()
 	return {"ok": true, "phase": phase}
 
@@ -476,6 +505,13 @@ func to_dict() -> Dictionary:
 		"fled_count": fled_count,
 		"mana_per_day": mana_per_day,
 		"xp_per_day": xp_per_day,
+		"absorb": absorb.duplicate(true),
+		"village_days": village_days,
+		"guild_grade": guild_grade,
+		"tips_enabled": tips_enabled,
+		"rival": rival.duplicate(true),
+		"rival_gap": rival_gap,
+		"promoted": promoted.duplicate(true),
 		"floors": floors.duplicate(true),
 		"seed_value": seed_value,
 		"rng_state": str(rng_state),
@@ -513,6 +549,13 @@ func from_dict(data: Dictionary) -> void:
 	fled_count = int(data.get("fled_count", 0))
 	mana_per_day = int(data.get("mana_per_day", 0))
 	xp_per_day = int(data.get("xp_per_day", 0))
+	absorb = data.get("absorb", {}).duplicate(true)
+	village_days = int(data.get("village_days", 0))
+	guild_grade = str(data.get("guild_grade", "hearth"))
+	tips_enabled = bool(data.get("tips_enabled", true))
+	rival = data.get("rival", {}).duplicate(true)
+	rival_gap = int(data.get("rival_gap", 12))
+	promoted = data.get("promoted", {}).duplicate(true)
 	floors = data.get("floors", [_floor_one()]).duplicate(true)
 	seed_value = int(data.get("seed_value", 1))
 	rng_state = int(str(data.get("rng_state", "0")))
@@ -530,7 +573,7 @@ func from_dict(data: Dictionary) -> void:
 
 func _settle_interest() -> void:
 	var came: Array = forecast if int(night.get("visitors", 0)) > 0 else []
-	var delta := Economy.interest_delta(Economy.dungeon_difficulty(floors, boss_tier), came, days_since_progress, progress_today)
+	var delta := Economy.interest_delta(Economy.dungeon_difficulty(floors, boss_tier, str(promoted.get("design", ""))), came, days_since_progress, progress_today)
 	interest = Economy.clamp_meter(interest + delta)
 	if progress_today:
 		days_since_progress = 0
@@ -539,6 +582,112 @@ func _settle_interest() -> void:
 	progress_today = false
 	mana_per_day = int(night.get("mana_earned", 0))
 	xp_per_day = int(night.get("xp_earned", 0))
+
+
+func note_absorb(kind: String, amount: int = 1) -> void:
+	if kind == "" or amount <= 0:
+		return
+	absorb[kind] = int(absorb.get(kind, 0)) + amount
+
+
+func grant_monster_xp(floor: int, col: int, row: int, amount: int) -> void:
+	if amount <= 0:
+		return
+	var cell := Pathing.cell_of(floors, floor, col, row)
+	if cell.is_empty() or str(cell.get("content", "")) == "":
+		return
+	cell["mxp"] = int(cell.get("mxp", 0)) + amount
+	cell["stars"] = Economy.stars_for(int(cell["mxp"]))
+	floors[floor]["cells"][Pathing.key(col, row)] = cell
+
+
+func promote_monster(floor: int, col: int, row: int) -> Dictionary:
+	var cell := Pathing.cell_of(floors, floor, col, row)
+	if cell.is_empty():
+		return _no("Nothing is built there.")
+	var content := str(cell.get("content", ""))
+	var design := Catalog.design(content)
+	if str(design.get("kind", "")) != "monster":
+		return _no("Only a monster group can be promoted.")
+	if int(cell.get("stars", 0)) < 2:
+		return _no("A group needs two stars before it can lead the boss room.")
+	var stars := int(cell.get("stars", 0))
+	var count := int(cell.get("count", 1))
+	promoted = {
+		"name": "%s Prime" % str(design.get("name", "Monster")),
+		"design": content,
+		"hp": Economy.scaled_stat(int(design.get("hp", 1)), stars) * count,
+		"dmg": Economy.scaled_stat(int(design.get("dmg", 1)), stars),
+		"stars": stars,
+	}
+	cell.erase("content")
+	cell.erase("count")
+	cell.erase("mxp")
+	cell.erase("stars")
+	floors[floor]["cells"][Pathing.key(col, row)] = cell
+	progress_today = true
+	_sync_rng()
+	return {"ok": true, "name": str(promoted.get("name", ""))}
+
+
+func resolve_challenge(earned: int) -> int:
+	if str(rival.get("kind", "")) != "challenge":
+		return 0
+	if bool(rival.get("resolved", false)):
+		return 0
+	rival["resolved"] = true
+	if earned < int(rival.get("goal", 0)):
+		return 0
+	return int(rival.get("reward", 0))
+
+
+func tick_rival() -> void:
+	if not rival.is_empty():
+		if str(rival.get("kind", "")) == "challenge":
+			_arm_rival_gap()
+			rival = {}
+			return
+		rival["days"] = int(rival.get("days", 1)) - 1
+		if int(rival.get("days", 0)) <= 0:
+			_arm_rival_gap()
+			rival = {}
+		return
+	rival_gap -= 1
+	if rival_gap <= 0:
+		_spawn_rival()
+
+
+func _apply_spoils(result: Dictionary) -> void:
+	var gained: Dictionary = result.get("absorbed", {})
+	for key in gained.keys():
+		note_absorb(str(key), int(gained[key]))
+	for entry in result.get("growth", []):
+		var growth: Dictionary = entry
+		grant_monster_xp(int(growth.get("floor", 0)), int(growth.get("col", 0)), int(growth.get("row", 0)), int(growth.get("xp", 0)))
+
+
+func _make_forecast() -> Array:
+	var stage := Economy.village_info(village_days)
+	var draw := str(rival.get("kind", "")) == "draw" and int(rival.get("days", 0)) > 0
+	return PartyFactory.forecast(reputation, danger, interest, rng, guild_grade, int(stage.get("slots", 0)), draw, int(stage.get("quality", 0)))
+
+
+func _spawn_rival() -> void:
+	var names: Array = Catalog.econ("rival_names")
+	var name: String = names[rng.randi_range(0, names.size() - 1)]
+	var kind := "draw" if rng.randi_range(0, 1) == 0 else "challenge"
+	rival = {
+		"name": name,
+		"kind": kind,
+		"days": int(Catalog.econ("rival_draw_days")),
+		"goal": Economy.rival_goal(mana_per_day),
+		"reward": int(Catalog.econ("rival_reward")),
+		"resolved": false,
+	}
+
+
+func _arm_rival_gap() -> void:
+	rival_gap = rng.randi_range(int(Catalog.econ("rival_min_gap")), int(Catalog.econ("rival_max_gap")))
 
 
 func _add_floor_two() -> void:

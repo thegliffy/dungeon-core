@@ -5,6 +5,7 @@ class_name VisitSim
 static func simulate(floors: Array, party_in: Dictionary, rng: RandomNumberGenerator, mods: Dictionary) -> Dictionary:
 	var party: Dictionary = party_in.duplicate(true)
 	var events: Array = []
+	var growth: Array = []
 	var mana := 0
 	var xp := 0
 	var rep := 0
@@ -87,13 +88,16 @@ static func simulate(floors: Array, party_in: Dictionary, rng: RandomNumberGener
 					stop = true
 					break
 			elif kind == "room" and content != "" and not cleared.has(_id(pos)):
-				var fight := _resolve_fight(party, pos, content, int(cell.get("count", 1)), rng, siphon, gentle, false)
+				var fight := _resolve_fight(party, pos, content, int(cell.get("count", 1)), rng, siphon, gentle, false, int(cell.get("stars", 0)))
 				mana += int(fight["mana"])
 				xp += int(fight["xp"])
 				danger += int(fight["danger"])
 				kills += int(fight["kills"])
 				events.append_array(fight["events"])
+				if int(fight.get("growth_xp", 0)) > 0:
+					growth.append({"floor": pos.x, "col": pos.y, "row": pos.z, "xp": int(fight["growth_xp"])})
 				if bool(fight["win"]):
+					_note_absorb(party, Economy.absorb_key(content))
 					cleared[_id(pos)] = true
 					var design := Catalog.design(content)
 					party["satisfaction"] = int(party["satisfaction"]) + int(design.get("sat", 10)) + int(design.get("loot", 6))
@@ -111,8 +115,12 @@ static func simulate(floors: Array, party_in: Dictionary, rng: RandomNumberGener
 					break
 			elif kind == "boss":
 				saw_boss = true
-				var boss_id := "warden_ii" if boss_tier >= 2 else "warden"
-				var boss := _resolve_fight(party, pos, boss_id, 1, rng, siphon, gentle, true)
+				var promoted: Dictionary = mods.get("promoted", {})
+				var stats := Economy.boss_stats(boss_tier, promoted)
+				var base := Catalog.design(str(stats["id"]))
+				var bonus_hp := int(stats["hp"]) - int(base.get("hp", 0))
+				var bonus_dmg := int(stats["dmg"]) - int(base.get("dmg", 0))
+				var boss := _resolve_fight(party, pos, str(stats["id"]), 1, rng, siphon, gentle, true, 0, bonus_hp, bonus_dmg, str(stats["title"]))
 				mana += int(boss["mana"])
 				xp += int(boss["xp"])
 				danger += int(boss["danger"])
@@ -146,7 +154,7 @@ static func simulate(floors: Array, party_in: Dictionary, rng: RandomNumberGener
 					else:
 						outcome = "fled"
 						flee_kind = "fear"
-						_emit(events, party, pos, "exit", 0.5, "The Warden repels %s, +%d core XP." % [_who(party), int(Catalog.econ("boss_repel_xp"))], 0)
+						_emit(events, party, pos, "exit", 0.5, "%s repels %s, +%d core XP." % [str(stats["title"]), _who(party), int(Catalog.econ("boss_repel_xp"))], 0)
 				stop = true
 				break
 		if stop:
@@ -162,6 +170,8 @@ static func simulate(floors: Array, party_in: Dictionary, rng: RandomNumberGener
 			rep += int(Catalog.econ("flee_bored_rep"))
 	xp += Economy.xp_from_mana(mana)
 	var veteran := str(party.get("band", "")) == "veteran" or bool(party.get("raid", false))
+	var absorbed: Dictionary = party.get("_absorbed", {}).duplicate()
+	party.erase("_absorbed")
 	_sync_mood(party)
 	return {
 		"events": events,
@@ -182,6 +192,8 @@ static func simulate(floors: Array, party_in: Dictionary, rng: RandomNumberGener
 		"saw_boss": saw_boss,
 		"visit_xp": int(party.get("visit_xp", 0)),
 		"sheet": Economy.party_sheet(party),
+		"absorbed": absorbed,
+		"growth": growth,
 	}
 
 
@@ -298,6 +310,7 @@ static func _resolve_trap(floors: Array, party: Dictionary, pos: Vector3i, conte
 				xp += int(burst["xp"])
 				danger += int(burst["danger"])
 				kills += 1
+				_note_absorb(party, str(burst.get("cls", "")))
 				_emit(events, party, pos, "trap", 0.5, "The %s hall cuts down %s the %s, +%d mana." % [design.get("name", "Spike"), target["name"], target["cls"], int(burst["mana"])], int(burst["mana"]))
 			else:
 				party["satisfaction"] = int(party["satisfaction"]) + 2
@@ -309,17 +322,24 @@ static func _resolve_trap(floors: Array, party: Dictionary, pos: Vector3i, conte
 	return {"events": events, "mana": mana, "xp": xp, "danger": danger, "kills": kills}
 
 
-static func _resolve_fight(party: Dictionary, pos: Vector3i, design_id: String, count: int, rng: RandomNumberGenerator, siphon: int, gentle: int, boss: bool) -> Dictionary:
+static func _resolve_fight(party: Dictionary, pos: Vector3i, design_id: String, count: int, rng: RandomNumberGenerator, siphon: int, gentle: int, boss: bool, stars: int = 0, bonus_hp: int = 0, bonus_dmg: int = 0, title_override: String = "") -> Dictionary:
 	var events: Array = []
 	var design := Catalog.design(design_id)
 	var mana := 0
 	var xp := 0
 	var danger := 0
 	var kills := 0
+	var hp_each := int(design.get("hp", 10))
+	var dmg_each := int(design.get("dmg", 4))
+	if stars > 0:
+		hp_each = Economy.scaled_stat(hp_each, stars)
+		dmg_each = Economy.scaled_stat(dmg_each, stars)
+	hp_each += bonus_hp
+	dmg_each += bonus_dmg
 	var monsters: Array = []
 	for _i in maxi(1, count):
-		monsters.append({"hp": int(design.get("hp", 10)), "dmg": int(design.get("dmg", 4)), "attacks": int(design.get("attacks", 1))})
-	var title := "Warden" if boss else str(design.get("name", "monsters"))
+		monsters.append({"hp": hp_each, "dmg": dmg_each, "attacks": int(design.get("attacks", 1))})
+	var title := title_override if title_override != "" else ("Warden" if boss else str(design.get("name", "monsters")))
 	_emit(events, party, pos, "fight", 0.2, "%s faces the %s." % [_who(party), title], 0)
 	var fled := false
 	var guard := 0
@@ -357,11 +377,15 @@ static func _resolve_fight(party: Dictionary, pos: Vector3i, design_id: String, 
 					xp += int(burst["xp"])
 					danger += int(burst["danger"])
 					kills += 1
+					_note_absorb(party, str(burst.get("cls", "")))
 					_emit(events, party, pos, "log", 0.3, "The %s cuts down %s the %s, +%d mana." % [title, target["name"], target["cls"], int(burst["mana"])], int(burst["mana"]))
 	var win := _monsters_alive(monsters) == false and not _living(party).is_empty() and not fled
 	if win:
 		_emit(events, party, pos, "fight", 0.35, "%s defeats the %s." % [_who(party), title], 0)
-	return {"events": events, "mana": mana, "xp": xp, "danger": danger, "kills": kills, "win": win, "fled": fled}
+	var growth_xp := 0
+	if not boss and not win and _monsters_alive(monsters):
+		growth_xp = int(Catalog.econ("evo_xp_survive"))
+	return {"events": events, "mana": mana, "xp": xp, "danger": danger, "kills": kills, "win": win, "fled": fled, "growth_xp": growth_xp}
 
 
 static func _assault_core(party: Dictionary, pos: Vector3i, core_hp: int, rng: RandomNumberGenerator, siphon: int, gentle: int) -> Dictionary:
@@ -372,7 +396,7 @@ static func _assault_core(party: Dictionary, pos: Vector3i, core_hp: int, rng: R
 	var kills := 0
 	var rounds := int(Catalog.econ("core_assault_rounds"))
 	var damages: Dictionary = Catalog.econ("assault_damage")
-	_emit(events, party, pos, "core", 0.4, "%s breaks the Warden and strikes the core." % _who(party), 0)
+	_emit(events, party, pos, "core", 0.4, "%s breaks through and strikes the core." % _who(party), 0)
 	for _r in rounds:
 		if _living(party).is_empty():
 			break
@@ -399,6 +423,7 @@ static func _assault_core(party: Dictionary, pos: Vector3i, core_hp: int, rng: R
 			xp += int(burst["xp"])
 			danger += int(burst["danger"])
 			kills += 1
+			_note_absorb(party, str(burst.get("cls", "")))
 	core_hp = maxi(0, core_hp)
 	_emit(events, party, pos, "core", 0.35, "Core HP %d." % core_hp, 0, core_hp)
 	return {"events": events, "mana": mana, "xp": xp, "danger": danger, "kills": kills, "core_hp": core_hp}
@@ -427,6 +452,14 @@ static func _panic_cast(party: Dictionary, events: Array, pos: Vector3i, siphon:
 	return leak
 
 
+static func _note_absorb(party: Dictionary, key: String) -> void:
+	if key == "":
+		return
+	var bag: Dictionary = party.get("_absorbed", {})
+	bag[key] = int(bag.get(key, 0)) + 1
+	party["_absorbed"] = bag
+
+
 static func _kill(party: Dictionary, member: Dictionary, gentle: int) -> Dictionary:
 	member["hp"] = 0
 	party["fear"] = int(party["fear"]) + 18
@@ -435,6 +468,7 @@ static func _kill(party: Dictionary, member: Dictionary, gentle: int) -> Diction
 		"mana": int(Catalog.econ("death_mana")),
 		"xp": int(Catalog.econ("death_xp")),
 		"danger": Economy.kill_danger(gentle, wiped),
+		"cls": str(member.get("cls", "")),
 	}
 
 

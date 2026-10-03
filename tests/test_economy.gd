@@ -39,6 +39,8 @@ func _refunds_and_upgrades() -> void:
 	var state := GameState.new()
 	state.new_run(21)
 	state.mana = 200
+	check(not state.buy_design("net").ok, "net stays locked until rogues are absorbed")
+	state.note_absorb("rogue", 3)
 	check(state.buy_design("net").ok, "net can be bought")
 	check(state.mana == 80, "design purchase spends 120")
 	check(not state.buy_design("net").ok, "a design is bought once")

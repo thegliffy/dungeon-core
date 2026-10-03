@@ -2,24 +2,29 @@ extends RefCounted
 class_name PartyFactory
 
 
-static func forecast(reputation: int, danger: int, interest: int, rng: RandomNumberGenerator) -> Array:
+static func forecast(reputation: int, danger: int, interest: int, rng: RandomNumberGenerator, grade: String = "", extra_slots: int = 0, draw_away: bool = false, quality: int = 0) -> Array:
 	var parties: Array = []
 	var heads := 0
 	var cap := int(Catalog.econ("max_adventurers"))
-	if danger >= int(Catalog.econ("danger_raid")):
+	var raid_now := grade == "march" if grade != "" else danger >= int(Catalog.econ("danger_raid"))
+	if raid_now:
 		var raid := make_party(rng, "veteran", 4, true)
 		parties.append(raid)
 		heads += 4
 	var slots := Economy.party_slots(reputation)
-	if danger >= int(Catalog.econ("danger_raid")):
+	if raid_now:
 		slots = maxi(0, slots - 1)
 	slots = maxi(0, slots - Economy.interest_slot_penalty(interest))
+	if draw_away:
+		slots = maxi(0, slots - 1)
+	slots += extra_slots
 	if slots == 0 and danger < 30:
 		var num := int(Catalog.econ("pity_chance_num"))
 		var den := int(Catalog.econ("pity_chance_den"))
 		if rng.randi_range(1, den) <= num:
 			slots = 1
-	var band_name := Economy.danger_band(danger)
+	var band_name := Economy.grade_mix(grade) if grade != "" else Economy.danger_band(danger)
+	var bumped := false
 	for _i in slots:
 		var size := _size_for(band_name, rng)
 		if heads + size > cap:
@@ -27,6 +32,9 @@ static func forecast(reputation: int, danger: int, interest: int, rng: RandomNum
 		if size < 1:
 			break
 		var level := Economy.soften_band(_level_for(band_name, rng), interest)
+		if quality > 0 and not bumped:
+			level = Economy.bump_band(level)
+			bumped = true
 		parties.append(make_party(rng, level, size, false))
 		heads += size
 	return parties

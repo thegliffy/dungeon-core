@@ -12,7 +12,8 @@
       "placement_cost": 5,
       "upkeep": 0,
       "tier": 1,
-      "blurb": "Connects the dungeon. Holds one trap."
+      "blurb": "Connects the dungeon. Holds one trap.",
+      "source": "rank"
     },
     {
       "id": "room",
@@ -26,7 +27,8 @@
       "placement_cost": 10,
       "upkeep": 0,
       "tier": 1,
-      "blurb": "A chamber. Holds one monster group."
+      "blurb": "A chamber. Holds one monster group.",
+      "source": "rank"
     },
     {
       "id": "spike",
@@ -43,7 +45,8 @@
       "damage": 28,
       "fear": 14,
       "blurb": "Lethal floor spikes. A kill raises Danger.",
-      "difficulty": 4
+      "difficulty": 4,
+      "source": "rank"
     },
     {
       "id": "spike_ii",
@@ -61,7 +64,8 @@
       "damage": 42,
       "fear": 16,
       "blurb": "Heavier spikes. Same upkeep, deeper wounds.",
-      "difficulty": 6
+      "difficulty": 6,
+      "source": "rank"
     },
     {
       "id": "net",
@@ -79,7 +83,11 @@
       "fear": 8,
       "slow": true,
       "blurb": "Nonlethal. Slows a party and frays their nerve.",
-      "difficulty": 2
+      "difficulty": 2,
+      "source": "absorb",
+      "absorb_type": "rogue",
+      "absorb_need": 3,
+      "absorb_label": "Rogues"
     },
     {
       "id": "net_ii",
@@ -98,7 +106,8 @@
       "fear": 12,
       "slow": true,
       "blurb": "A tighter net. Still nonlethal.",
-      "difficulty": 3
+      "difficulty": 3,
+      "source": "rank"
     },
     {
       "id": "glyph",
@@ -116,7 +125,11 @@
       "fear": 3,
       "glyph": true,
       "blurb": "Drains MP and forces casters to cast. Pays extra mana.",
-      "difficulty": 3
+      "difficulty": 3,
+      "source": "absorb",
+      "absorb_type": "mage",
+      "absorb_need": 2,
+      "absorb_label": "Mages"
     },
     {
       "id": "glyph_ii",
@@ -135,7 +148,8 @@
       "fear": 4,
       "glyph": true,
       "blurb": "A brighter glyph. Casters spend more.",
-      "difficulty": 5
+      "difficulty": 5,
+      "source": "rank"
     },
     {
       "id": "slime",
@@ -156,7 +170,8 @@
       "sat": 14,
       "loot": 8,
       "blurb": "Weak and safe. A fair first fight.",
-      "difficulty": 2
+      "difficulty": 2,
+      "source": "rank"
     },
     {
       "id": "slime_ii",
@@ -178,7 +193,8 @@
       "sat": 16,
       "loot": 10,
       "blurb": "A thicker slime. Still the gentle option.",
-      "difficulty": 3
+      "difficulty": 3,
+      "source": "rank"
     },
     {
       "id": "skeleton",
@@ -199,7 +215,11 @@
       "sat": 16,
       "loot": 10,
       "blurb": "A standard guard. Real danger, real XP.",
-      "difficulty": 4
+      "difficulty": 4,
+      "source": "absorb",
+      "absorb_type": "warrior",
+      "absorb_need": 2,
+      "absorb_label": "Warriors"
     },
     {
       "id": "skeleton_ii",
@@ -221,7 +241,8 @@
       "sat": 18,
       "loot": 12,
       "blurb": "Tier II bones. Placement 25, design 375.",
-      "difficulty": 6
+      "difficulty": 6,
+      "source": "rank"
     },
     {
       "id": "goblin",
@@ -242,7 +263,11 @@
       "sat": 16,
       "loot": 10,
       "blurb": "Fast and fragile. They swing twice.",
-      "difficulty": 5
+      "difficulty": 5,
+      "source": "absorb",
+      "absorb_type": "slime",
+      "absorb_need": 2,
+      "absorb_label": "Slimes"
     },
     {
       "id": "goblin_ii",
@@ -264,7 +289,8 @@
       "sat": 18,
       "loot": 12,
       "blurb": "A meaner pack. Still quick.",
-      "difficulty": 8
+      "difficulty": 8,
+      "source": "rank"
     },
     {
       "id": "golem",
@@ -285,7 +311,8 @@
       "sat": 18,
       "loot": 12,
       "blurb": "A tier I tank. Parties earn the room.",
-      "difficulty": 7
+      "difficulty": 7,
+      "source": "rank"
     },
     {
       "id": "golem_ii",
@@ -307,7 +334,8 @@
       "sat": 20,
       "loot": 14,
       "blurb": "The heaviest room guard in v0.",
-      "difficulty": 10
+      "difficulty": 10,
+      "source": "rank"
     },
     {
       "id": "warden",
@@ -325,7 +353,8 @@
       "fear": 14,
       "attacks": 1,
       "blurb": "The boss above the core. Owned from the start.",
-      "difficulty": 8
+      "difficulty": 8,
+      "source": "rank"
     },
     {
       "id": "warden_ii",
@@ -344,7 +373,8 @@
       "fear": 14,
       "attacks": 1,
       "blurb": "One-time boss upgrade. No placement cost.",
-      "difficulty": 12
+      "difficulty": 12,
+      "source": "rank"
     },
     {
       "id": "floor_2",
@@ -358,7 +388,8 @@
       "placement_cost": 0,
       "upkeep": 0,
       "tier": 1,
-      "blurb": "Free at rank E. The core and the Boss Room move down."
+      "blurb": "Free at rank E. The core and the Boss Room move down.",
+      "source": "rank"
     }
   ]
 }

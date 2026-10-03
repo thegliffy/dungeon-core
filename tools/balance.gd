@@ -89,6 +89,10 @@ func _slot(state: GameState, floor: int, col: int, row: int) -> void:
 
 
 func _buy(state: GameState) -> void:
+	state.note_absorb("rogue", 3)
+	state.note_absorb("warrior", 2)
+	state.note_absorb("mage", 2)
+	state.note_absorb("slime", 2)
 	for id in ["net", "skeleton", "glyph", "goblin", "golem", "spike_ii", "skeleton_ii", "warden_ii"]:
 		var design := Catalog.design(id)
 		if state.mana > int(design.get("design_cost", 0)) + 40:

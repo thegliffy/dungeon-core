@@ -115,11 +115,26 @@ func show_summary(state: GameState) -> void:
 	var night: Dictionary = state.night
 	box.add_child(_title("Day %d summary" % maxi(1, state.day - 1)))
 	var lines: PackedStringArray = []
+	if state.tips_enabled:
+		var happy := 0
+		var fled_n := 0
+		var dead := 0
+		for report in night.get("reports", []):
+			var entry: Dictionary = report
+			var outcome := str(entry.get("outcome", ""))
+			if outcome == "happy":
+				happy += 1
+			elif outcome == "dead":
+				dead += 1
+			else:
+				fled_n += 1
+		lines.append(Economy.companion_recap(int(night.get("mana_earned", 0)), int(night.get("xp_earned", 0)), happy, fled_n, dead, int(night.get("kills", 0)), int(night.get("danger_delta", 0)), state.danger, state.interest, state.guild_grade))
 	lines.append("Mana this night  +%d" % int(night.get("mana_earned", 0)))
 	lines.append("Mana spent building  -%d" % int(night.get("spent", 0)))
 	lines.append("Core XP  +%d   (total %d)" % [int(night.get("xp_earned", 0)), state.core_xp])
 	lines.append("Reputation  %+d    now %d" % [int(night.get("rep_delta", 0)), state.reputation])
-	lines.append("Danger  %+d    now %d %s" % [int(night.get("danger_delta", 0)), state.danger, Economy.danger_band(state.danger)])
+	lines.append("Danger  %+d    now %d" % [int(night.get("danger_delta", 0)), state.danger])
+	lines.append("Guild grade  %s" % Economy.grade_name(state.guild_grade))
 	lines.append("Interest  %d" % state.interest)
 	lines.append("Difficulty %d paid +%d mana, +%d XP, +%d Danger before any Interest cut." % [int(night.get("difficulty", 0)), int(night.get("bonus_mana", 0)), int(night.get("bonus_xp", 0)), int(night.get("bonus_danger", 0))])
 	var upkeep := Economy.total_upkeep(state.floors, int(state.upgrades.get("lean_upkeep", 0)))
@@ -130,7 +145,7 @@ func show_summary(state: GameState) -> void:
 		quiet = Economy.starvation_warning(state.starvation_days + 1)
 	if quiet != "":
 		lines.append(quiet)
-	var watch := Economy.danger_warning(state.danger)
+	var watch := Economy.grade_warning(state.guild_grade)
 	if watch != "":
 		lines.append(watch)
 	var hype := Economy.interest_warning(state.interest)
@@ -166,6 +181,29 @@ func show_summary(state: GameState) -> void:
 	call_deferred("_fit_summary")
 
 
+func show_village(state: GameState) -> void:
+	var info := Economy.village_info(state.village_days)
+	var lines: PackedStringArray = []
+	lines.append("%s · population %d" % [str(info.get("name", "Camp")), int(info.get("pop", 0))])
+	lines.append(str(info.get("perk", "")))
+	lines.append("High Interest days: %d" % state.village_days)
+	lines.append("It grows when Interest stays at %d or higher. It does not shrink." % int(Catalog.econ("village_interest")))
+	show_board(str(Catalog.econ("village_name")), lines)
+
+
+func show_grade(state: GameState) -> void:
+	var lines: PackedStringArray = []
+	lines.append("Public grade: %s" % Economy.grade_name(state.guild_grade))
+	lines.append("This notice is separate from core rank %s." % state.rank)
+	lines.append("Hearth, Murmur, Banner, Oath, March. Visitors follow the grade. March brings a raid.")
+	var watch := Economy.grade_warning(state.guild_grade)
+	if watch != "":
+		lines.append(watch)
+	else:
+		lines.append("No raid is posted. The grade moves at most one band each dawn.")
+	show_board("Guild notice", lines)
+
+
 func show_forecast(state: GameState) -> void:
 	var lines: PackedStringArray = []
 	if state.forecast.is_empty():
@@ -178,19 +216,22 @@ func show_forecast(state: GameState) -> void:
 
 
 func show_dungeon(state: GameState) -> void:
-	var difficulty := Economy.dungeon_difficulty(state.floors, state.boss_tier)
+	var difficulty := Economy.dungeon_difficulty(state.floors, state.boss_tier, str(state.promoted.get("design", "")))
 	var lines: PackedStringArray = []
 	lines.append("Difficulty  %d" % difficulty)
 	lines.append("Mana / day  %d" % state.mana_per_day)
 	lines.append("Core XP / day  %d" % state.xp_per_day)
-	lines.append("Danger  %d   %s" % [state.danger, Economy.danger_band(state.danger)])
+	lines.append("Danger  %d" % state.danger)
+	lines.append("Guild grade  %s" % Economy.grade_name(state.guild_grade))
+	var stage := Economy.village_info(state.village_days)
+	lines.append("%s  %s · %d" % [str(Catalog.econ("village_name")), str(stage.get("name", "Camp")), int(stage.get("pop", 0))])
 	lines.append("Reputation  %d" % state.reputation)
 	lines.append("Interest  %d" % state.interest)
 	lines.append("Kills  %d" % state.kills)
 	lines.append("Happy exits  %d" % state.happy_exits)
 	lines.append("Fled  %d" % state.fled_count)
 	lines.append(Economy.fit_note(difficulty, state.forecast))
-	var watch := Economy.danger_warning(state.danger)
+	var watch := Economy.grade_warning(state.guild_grade)
 	if watch != "":
 		lines.append(watch)
 	var hype := Economy.interest_warning(state.interest)
@@ -349,7 +390,7 @@ func hide_slot() -> void:
 func show_radial(origin: Vector2, actions: Array) -> void:
 	_clear_layer(_radial)
 	_radial.visible = true
-	var spots := [Vector2(-120, -80), Vector2(120, -80), Vector2(-120, 80), Vector2(120, 80)]
+	var spots := [Vector2(-150, -70), Vector2(150, -70), Vector2(-150, 70), Vector2(150, 70), Vector2(0, -160)]
 	for i in actions.size():
 		var action: Dictionary = actions[i]
 		var button := _button(str(action["label"]), str(action["id"]))
@@ -421,7 +462,7 @@ func _fit_shop() -> void:
 	var height := 0.0
 	for child in shop_content.get_children():
 		child.size.x = width
-		height += 86.0
+		height += 104.0
 	shop_content.size = Vector2(width, height)
 	shop_content.custom_minimum_size = Vector2(width, height)
 
@@ -431,7 +472,7 @@ func _shop_row(state: GameState, id: String) -> Control:
 	var status := RankRules.shop_status(state.view(), id)
 	var row := PanelContainer.new()
 	row.add_theme_stylebox_override("panel", ArtBank.flat(Color("2e2438"), 8))
-	row.custom_minimum_size = Vector2(0, 78)
+	row.custom_minimum_size = Vector2(0, 96)
 	var box := HBoxContainer.new()
 	row.add_child(box)
 	var icon_key := str(design.get("icon", ""))
@@ -448,18 +489,20 @@ func _shop_row(state: GameState, id: String) -> Control:
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_child(text)
 	text.add_child(_label(str(design.get("name", id)), 18, Color("f4ecdc")))
-	var detail := "Rank %s" % design.get("rank", "")
+	var source := Economy.source_text(design, state.absorb)
+	var rank_short := Catalog.rank_index(state.rank) < Catalog.rank_index(str(design.get("rank", "G")))
+	var detail := source
 	if status == "owned":
 		if str(design.get("kind", "")) in ["tile", "trap", "monster"]:
-			detail = "Owned · place for %d" % int(design.get("placement_cost", 0))
+			detail = "Owned · %s · place %d" % [source, int(design.get("placement_cost", 0))]
 		else:
-			detail = "Owned"
+			detail = "Owned · %s" % source
 	elif status == "locked":
-		detail = "Locked · rank %s" % design.get("rank", "")
+		detail = "Rank %s" % design.get("rank", "") if rank_short else source
 	elif bool(design.get("granted_by_rank", false)):
 		detail = "Free at rank %s" % design.get("rank", "")
 	else:
-		detail = "Buy for %d mana" % int(design.get("design_cost", 0))
+		detail = "%s · Buy for %d mana" % [source, int(design.get("design_cost", 0))]
 	text.add_child(_label(detail, 15, Color("b3a394")))
 	if status == "buyable" and not bool(design.get("granted_by_rank", false)):
 		var button := _button("Buy", "buy:%s" % id)
