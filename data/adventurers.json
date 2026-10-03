@@ -1,0 +1,12 @@
+{
+  "classes": {
+    "warrior": {"hp": [40, 58, 78], "mp": [6, 10, 14], "dmg": [7, 10, 14], "def": [8, 12, 16], "spell": [2, 3, 4], "cast": 12, "title": "warrior"},
+    "mage": {"hp": [20, 28, 36], "mp": [18, 28, 40], "dmg": [4, 6, 8], "def": [2, 3, 5], "spell": [12, 18, 26], "cast": 75, "title": "mage"},
+    "rogue": {"hp": [28, 40, 52], "mp": [10, 16, 22], "dmg": [6, 9, 12], "def": [4, 6, 9], "spell": [5, 7, 10], "cast": 28, "title": "rogue"}
+  },
+  "bands": ["novice", "seasoned", "veteran"],
+  "courage": {"novice": 34, "seasoned": 50, "veteran": 66, "raid": 100},
+  "greed": {"warrior": 35, "mage": 45, "rogue": 72},
+  "names": ["Mira", "Bram", "Sera", "Otto", "Lira", "Cass", "Ned", "Vesper", "Hale", "Pim", "Juno", "Tor", "Nia", "Quill", "Eda", "Moss", "Ryn", "Ivo", "Tess", "Galen", "Bramble", "Sybil"],
+  "spells": ["Arc Bolt", "Mend", "Hex", "Stone Skin", "Spark", "Ward"]
+}

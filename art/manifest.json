@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "note": "Swap any file in place. Keys are the game's art ids. Paths are project resources.",
+  "tiles": {
+    "empty": "res://art/tiles/empty.png",
+    "entrance": "res://art/tiles/entrance.png",
+    "hallway": "res://art/tiles/hallway.png",
+    "room": "res://art/tiles/room.png",
+    "boss": "res://art/tiles/boss.png",
+    "core": "res://art/tiles/core.png",
+    "stairs": "res://art/tiles/stairs.png",
+    "landing": "res://art/tiles/landing.png"
+  },
+  "icons": {
+    "spike": "res://art/icons/spike.png",
+    "net": "res://art/icons/net.png",
+    "glyph": "res://art/icons/glyph.png",
+    "slime": "res://art/icons/slime.png",
+    "skeleton": "res://art/icons/skeleton.png",
+    "goblin": "res://art/icons/goblin.png",
+    "golem": "res://art/icons/golem.png",
+    "warden": "res://art/icons/warden.png",
+    "hallway": "res://art/tiles/hallway.png",
+    "room": "res://art/tiles/room.png",
+    "stairs": "res://art/tiles/stairs.png"
+  },
+  "tokens": {
+    "warrior": "res://art/tokens/warrior.png",
+    "mage": "res://art/tokens/mage.png",
+    "rogue": "res://art/tokens/rogue.png"
+  },
+  "ui": {
+    "icon": "res://art/ui/icon.png"
+  }
+}

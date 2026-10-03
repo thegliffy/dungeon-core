@@ -1,0 +1,10 @@
+.godot/
+android/
+build/
+*.apk
+*.aab
+*.pck
+*.idsig
+*.tmp
+export_credentials.cfg
+.DS_Store

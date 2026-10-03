@@ -1,0 +1,150 @@
+extends RefCounted
+class_name PartyFactory
+
+
+static func forecast(reputation: int, danger: int, interest: int, rng: RandomNumberGenerator) -> Array:
+	var parties: Array = []
+	var heads := 0
+	var cap := int(Catalog.econ("max_adventurers"))
+	if danger >= int(Catalog.econ("danger_raid")):
+		var raid := make_party(rng, "veteran", 4, true)
+		parties.append(raid)
+		heads += 4
+	var slots := Economy.party_slots(reputation)
+	if danger >= int(Catalog.econ("danger_raid")):
+		slots = maxi(0, slots - 1)
+	slots = maxi(0, slots - Economy.interest_slot_penalty(interest))
+	if slots == 0 and danger < 30:
+		var num := int(Catalog.econ("pity_chance_num"))
+		var den := int(Catalog.econ("pity_chance_den"))
+		if rng.randi_range(1, den) <= num:
+			slots = 1
+	var band_name := Economy.danger_band(danger)
+	for _i in slots:
+		var size := _size_for(band_name, rng)
+		if heads + size > cap:
+			size = cap - heads
+		if size < 1:
+			break
+		var level := Economy.soften_band(_level_for(band_name, rng), interest)
+		parties.append(make_party(rng, level, size, false))
+		heads += size
+	return parties
+
+
+static func make_party(rng: RandomNumberGenerator, band: String, size: int, raid: bool) -> Dictionary:
+	var classes: Dictionary = Catalog.adventurers["classes"]
+	var names: Array = Catalog.adventurers["names"].duplicate()
+	_shuffle(names, rng)
+	var courage_table: Dictionary = Catalog.adventurers["courage"]
+	var courage := int(courage_table["raid"] if raid else courage_table[band])
+	var band_i := 0 if band == "novice" else (1 if band == "seasoned" else 2)
+	var level := band_i + 1
+	var members: Array = []
+	var greed_sum := 0
+	for i in size:
+		var cls := _class_for(band, rng, raid, i)
+		var spec: Dictionary = classes[cls]
+		var hp: int = spec["hp"][band_i]
+		var mp: int = spec["mp"][band_i]
+		var dmg: int = spec["dmg"][band_i]
+		var defense: int = spec["def"][band_i]
+		var spell: int = spec["spell"][band_i]
+		var greed := int(Catalog.adventurers["greed"][cls])
+		var name: String = names[i % names.size()]
+		members.append({
+			"name": name,
+			"cls": cls,
+			"band": band,
+			"level": level,
+			"hp": hp,
+			"hp_max": hp,
+			"mp": mp,
+			"mp_max": mp,
+			"dmg": dmg,
+			"atk": dmg,
+			"def": defense,
+			"spell": spell,
+			"greed": greed,
+			"courage": courage,
+			"satisfaction": 0,
+			"fear": 0,
+			"visit_xp": 0,
+		})
+		greed_sum += greed
+	var lead: Dictionary = members[0]
+	var label := "%s the %s" % [lead["name"], classes[lead["cls"]]["title"]]
+	if members.size() > 1:
+		label = "%s's party" % lead["name"]
+	return {
+		"members": members,
+		"band": band,
+		"level": level,
+		"raid": raid,
+		"courage": courage,
+		"greed": int(greed_sum / float(maxi(1, members.size()))),
+		"satisfaction": 0,
+		"fear": 0,
+		"visit_xp": 0,
+		"label": label,
+	}
+
+
+static func _size_for(band_name: String, rng: RandomNumberGenerator) -> int:
+	match band_name:
+		"safe":
+			return rng.randi_range(1, 2)
+		"challenging":
+			return rng.randi_range(2, 3)
+		"deadly", "watched":
+			return rng.randi_range(2, 4)
+		_:
+			return rng.randi_range(2, 3)
+
+
+static func _level_for(band_name: String, rng: RandomNumberGenerator) -> String:
+	match band_name:
+		"safe":
+			return "novice"
+		"challenging":
+			return "seasoned" if rng.randi_range(1, 100) <= 40 else "novice"
+		"deadly", "watched":
+			return "veteran" if rng.randi_range(1, 100) <= 55 else "seasoned"
+		"raid":
+			return "veteran"
+		_:
+			return "novice"
+
+
+static func _class_for(band_name: String, rng: RandomNumberGenerator, raid: bool, index: int) -> String:
+	if raid:
+		var cycle := ["warrior", "mage", "rogue", "mage"]
+		return cycle[index % cycle.size()]
+	var roll := rng.randi_range(1, 100)
+	match band_name:
+		"safe":
+			if roll <= 50:
+				return "warrior"
+			if roll <= 80:
+				return "rogue"
+			return "mage"
+		"deadly", "watched", "raid":
+			if roll <= 40:
+				return "mage"
+			if roll <= 70:
+				return "rogue"
+			return "warrior"
+		_:
+			if roll <= 34:
+				return "warrior"
+			if roll <= 67:
+				return "mage"
+			return "rogue"
+
+
+static func _shuffle(items: Array, rng: RandomNumberGenerator) -> void:
+	for i in range(items.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp = items[i]
+		items[i] = items[j]
+		items[j] = tmp
