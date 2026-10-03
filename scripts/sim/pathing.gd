@@ -1,13 +1,15 @@
 extends RefCounted
 class_name Pathing
 
-const COLS := 5
+const COLS := 9
 const ROWS := 10
+const MAP_PAD := 2
 const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
-const BOSS_COL := 1
+const ENTRANCE_COL := 4
+const BOSS_COL := 3
 const BOSS_ROW := 7
 const BLOCK := 2
-const CORE_COL := 2
+const CORE_COL := 4
 const CORE_ROW := 9
 
 
@@ -84,9 +86,9 @@ static func neighbors(floors: Array, floor: int, col: int, row: int) -> Array:
 				found.append(node)
 	var kind := str(here.get("kind", ""))
 	if kind == "stairs" and origin.x + 1 < floors.size():
-		var landing := cell_of(floors, origin.x + 1, 2, 0)
+		var landing := cell_of(floors, origin.x + 1, ENTRANCE_COL, 0)
 		if str(landing.get("kind", "")) == "landing":
-			var below := Vector3i(origin.x + 1, 2, 0)
+			var below := Vector3i(origin.x + 1, ENTRANCE_COL, 0)
 			if not seen.has(_id(below)):
 				found.append(below)
 	if kind == "landing" and origin.x > 0:
@@ -135,8 +137,8 @@ static func boss_cell(floors: Array) -> Vector3i:
 	return Vector3i(-1, -1, -1)
 
 
-static func entrance_cell(floors: Array) -> Vector3i:
-	return Vector3i(0, 2, 0)
+static func entrance_cell(_floors: Array) -> Vector3i:
+	return Vector3i(0, ENTRANCE_COL, 0)
 
 
 static func path_exists(floors: Array, start: Vector3i, goal: Vector3i) -> bool:
@@ -202,9 +204,10 @@ static func adjacent_to_network(floors: Array, floor: int, col: int, row: int, i
 		var cell := cell_of(floors, floor, nc, nr)
 		if not cell.is_empty() and is_network(str(cell.get("kind", ""))):
 			return true
-	if floor > 0 and col == 2 and row == 0:
-		var stairs := cell_of(floors, floor - 1, 2, 8)
-		if str(stairs.get("kind", "")) == "stairs" and ignore != Vector3i(floor - 1, 2, 8):
+	if floor > 0 and col == ENTRANCE_COL and row == 0:
+		var stair_row := BOSS_ROW + BLOCK - 1
+		var stairs := cell_of(floors, floor - 1, ENTRANCE_COL, stair_row)
+		if str(stairs.get("kind", "")) == "stairs" and ignore != Vector3i(floor - 1, ENTRANCE_COL, stair_row):
 			return true
 	return false
 

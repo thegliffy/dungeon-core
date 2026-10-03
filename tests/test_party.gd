@@ -107,7 +107,7 @@ func _pace() -> void:
 	state.new_run(21)
 	state.mana += 400
 	for row in range(1, 7):
-		state.place_tile(0, 2, row, "hallway")
+		state.place_tile(0, Pathing.ENTRANCE_COL, row, "hallway")
 	state.complete_construction()
 	for i in 3:
 		var party := PartyFactory.make_party(state.rng, "veteran", 5, false)

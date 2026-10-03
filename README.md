@@ -74,6 +74,7 @@ Interest starts at 70. It drops by 4 when the dungeon is more than 6 points easi
 - Before each new tile, a party estimates its win chance from HP and power against the monster group, trap, or boss it can see. It presses on at 40% or better, and retreats below that, or when it is already low and the next hit would kill someone. A mage with little mana is more cautious. The log records the estimate.
 - Every Design Shop row names what the design does, its key stats, and how it unlocks.
 - Parties leave satisfied only after a long string of clears (satisfaction 96, was 30). A judged retreat costs the same reputation as leaving bored and adds no Danger.
+- The floor is 9×10. The entrance, core, and Boss Room stay on the center column (the Boss Room is the 2×2 covering that column and the one beside it). An old 5-wide save shifts every tile two columns right. Drag with one finger to pan, and pinch to zoom. The zoom stops at the scale where the full width fits, and at 96 px tiles. A tap still places on the cell under the finger.
 
 Package id for the debug Android build: `com.thegliffy.dungeoncore`. Version name `0.3.1`, version code 7.
 

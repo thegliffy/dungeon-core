@@ -44,32 +44,32 @@ func _refunds_and_upgrades() -> void:
 	check(state.buy_design("net").ok, "net can be bought")
 	check(state.mana == 80, "design purchase spends 120")
 	check(not state.buy_design("net").ok, "a design is bought once")
-	check(state.place_tile(0, 2, 1, "hallway").ok, "place hallway")
-	check(state.set_content(0, 2, 1, "net").ok, "slot net")
+	check(state.place_tile(0, Pathing.ENTRANCE_COL, 1, "hallway").ok, "place hallway")
+	check(state.set_content(0, Pathing.ENTRANCE_COL, 1, "net").ok, "slot net")
 	state.complete_construction()
 	var before: int = state.mana
-	var removed: Dictionary = state.remove_tile(0, 2, 1)
+	var removed: Dictionary = state.remove_tile(0, Pathing.ENTRANCE_COL, 1)
 	check(removed.ok, "remove returns the tile")
 	check(state.mana == before + Economy.refund(5) + Economy.refund(8), "remove refunds placement only")
 	check(state.mana < 200, "the design purchase is never refunded")
 	state.rank = "D"
 	state.mana = 200
 	check(state.buy_design("spike_ii").ok, "spike II can be bought at D")
-	state.place_tile(0, 2, 1, "hallway")
-	state.set_content(0, 2, 1, "spike")
+	state.place_tile(0, Pathing.ENTRANCE_COL, 1, "hallway")
+	state.set_content(0, Pathing.ENTRANCE_COL, 1, "spike")
 	state.mana = 10
-	var upgraded: Dictionary = state.upgrade_content(0, 2, 1)
+	var upgraded: Dictionary = state.upgrade_content(0, Pathing.ENTRANCE_COL, 1)
 	check(upgraded.ok and int(upgraded.get("cost", -1)) == 4, "upgrade costs 4")
-	check(str(Pathing.cell_of(state.floors, 0, 2, 1).get("content", "")) == "spike_ii", "slot becomes spike II")
+	check(str(Pathing.cell_of(state.floors, 0, Pathing.ENTRANCE_COL, 1).get("content", "")) == "spike_ii", "slot becomes spike II")
 
 
 func _upkeep_and_income() -> void:
 	var state := GameState.new()
 	state.new_run(22)
-	state.place_tile(0, 2, 1, "hallway")
-	state.set_content(0, 2, 1, "spike")
-	state.place_tile(0, 1, 1, "room")
-	state.set_content(0, 1, 1, "slime")
+	state.place_tile(0, Pathing.ENTRANCE_COL, 1, "hallway")
+	state.set_content(0, Pathing.ENTRANCE_COL, 1, "spike")
+	state.place_tile(0, Pathing.ENTRANCE_COL - 1, 1, "room")
+	state.set_content(0, Pathing.ENTRANCE_COL - 1, 1, "slime")
 	state.complete_construction()
 	check(Economy.total_upkeep(state.floors, 0) == 2, "spike 1 plus slime 1")
 	check(Economy.total_upkeep(state.floors, 1) == 0, "lean upkeep subtracts 1 from each, floored at 0")

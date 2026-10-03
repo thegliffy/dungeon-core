@@ -25,9 +25,9 @@ func _threshold() -> void:
 func _press_and_retreat() -> void:
 	var state := GameState.new()
 	state.new_run(11)
-	state.place_tile(0, 2, 1, "room")
+	state.place_tile(0, Pathing.ENTRANCE_COL, 1, "room")
 	_install(state, "slime")
-	var slime := Vector3i(0, 2, 1)
+	var slime := Vector3i(0, Pathing.ENTRANCE_COL, 1)
 	var party := _party(["warrior", "mage", "rogue"], "novice")
 	var easy: Dictionary = VisitSim.judge_tile(party, state.floors, slime, {}, {}, 1, {}, 0.0)
 	check(bool(easy.get("threat", false)) and bool(easy.get("press", false)), "a fresh party presses into a slime")
@@ -38,7 +38,7 @@ func _press_and_retreat() -> void:
 	var hard: Dictionary = VisitSim.judge_tile(solo, state.floors, slime, {}, {}, 1, {}, 0.0)
 	check(not bool(hard.get("press", false)), "a solo novice retreats from a golem")
 	check(int(hard.get("win", 100)) < 40, "the golem estimate stays under 40, got %d" % int(hard.get("win", 0)))
-	var cell := Pathing.cell_of(state.floors, 0, 2, 1)
+	var cell := Pathing.cell_of(state.floors, 0, Pathing.ENTRANCE_COL, 1)
 	cell["stars"] = 2
 	var harder: Dictionary = VisitSim.judge_tile(party, state.floors, slime, {}, {}, 1, {}, 0.0)
 	check(int(harder.get("win", 100)) < int(plain.get("win", 0)), "stars make the same room look worse")
@@ -52,9 +52,9 @@ func _press_and_retreat() -> void:
 func _mage_caution() -> void:
 	var state := GameState.new()
 	state.new_run(12)
-	state.place_tile(0, 2, 1, "room")
+	state.place_tile(0, Pathing.ENTRANCE_COL, 1, "room")
 	_install(state, "skeleton")
-	var room := Vector3i(0, 2, 1)
+	var room := Vector3i(0, Pathing.ENTRANCE_COL, 1)
 	var ready := _party(["mage"], "novice")
 	var dry := _party(["mage"], "novice")
 	dry["members"][0]["mp"] = 0
@@ -66,10 +66,10 @@ func _mage_caution() -> void:
 func _low_party() -> void:
 	var state := GameState.new()
 	state.new_run(13)
-	state.place_tile(0, 2, 1, "hallway")
-	state.set_content(0, 2, 1, "spike")
+	state.place_tile(0, Pathing.ENTRANCE_COL, 1, "hallway")
+	state.set_content(0, Pathing.ENTRANCE_COL, 1, "spike")
 	state.complete_construction()
-	var hall := Vector3i(0, 2, 1)
+	var hall := Vector3i(0, Pathing.ENTRANCE_COL, 1)
 	var healthy := _party(["warrior"], "novice")
 	var fine: Dictionary = VisitSim.judge_tile(healthy, state.floors, hall, {}, {}, 1, {}, 0.0)
 	check(bool(fine.get("press", false)), "a healthy warrior still walks into spikes")
@@ -94,8 +94,8 @@ func _raid_commits() -> void:
 func _log_lines() -> void:
 	var state := GameState.new()
 	state.new_run(15)
-	state.place_tile(0, 2, 1, "room")
-	state.set_content(0, 2, 1, "slime")
+	state.place_tile(0, Pathing.ENTRANCE_COL, 1, "room")
+	state.set_content(0, Pathing.ENTRANCE_COL, 1, "slime")
 	state.complete_construction()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4
@@ -105,7 +105,7 @@ func _log_lines() -> void:
 	check(text.find("presses on (win est ") >= 0, "a delve logs the press-on estimate")
 	var blocked := GameState.new()
 	blocked.new_run(16)
-	blocked.place_tile(0, 2, 1, "room")
+	blocked.place_tile(0, Pathing.ENTRANCE_COL, 1, "room")
 	_install(blocked, "golem")
 	var solo := _party(["warrior"], "novice")
 	var fled := VisitSim.simulate(blocked.floors, solo, rng, {"core_hp": blocked.core_hp, "boss_tier": 1, "clock": 0.0})
@@ -136,7 +136,7 @@ func _shop_facts() -> void:
 func _install(state: GameState, design_id: String) -> void:
 	state.owned[design_id] = true
 	state.mana += 80
-	var placed: Dictionary = state.set_content(0, 2, 1, design_id)
+	var placed: Dictionary = state.set_content(0, Pathing.ENTRANCE_COL, 1, design_id)
 	check(bool(placed.get("ok", false)), "installed %s" % design_id)
 	state.complete_construction()
 

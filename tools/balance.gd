@@ -57,25 +57,25 @@ func _run(label: String, seed: int, pull_spike: bool) -> Dictionary:
 func _build(state: GameState, pull_spike: bool) -> void:
 	var floor := state.floors.size() - 1
 	for row in range(1, 8):
-		if Pathing.cell_of(state.floors, floor, 2, row).is_empty():
-			state.place_tile(floor, 2, row, "hallway")
-	if Pathing.cell_of(state.floors, floor, 1, 3).is_empty():
-		state.place_tile(floor, 1, 3, "room")
-	if str(Pathing.cell_of(state.floors, floor, 1, 3).get("content", "")) == "":
-		_slot(state, floor, 1, 3)
-	if Pathing.cell_of(state.floors, floor, 3, 4).is_empty():
-		state.place_tile(floor, 3, 4, "room")
-	if str(Pathing.cell_of(state.floors, floor, 3, 4).get("content", "")) == "":
-		_slot(state, floor, 3, 4)
-	var spike_cell := Pathing.cell_of(state.floors, 0, 2, 2)
+		if Pathing.cell_of(state.floors, floor, Pathing.ENTRANCE_COL, row).is_empty():
+			state.place_tile(floor, Pathing.ENTRANCE_COL, row, "hallway")
+	if Pathing.cell_of(state.floors, floor, Pathing.ENTRANCE_COL - 1, 3).is_empty():
+		state.place_tile(floor, Pathing.ENTRANCE_COL - 1, 3, "room")
+	if str(Pathing.cell_of(state.floors, floor, Pathing.ENTRANCE_COL - 1, 3).get("content", "")) == "":
+		_slot(state, floor, Pathing.ENTRANCE_COL - 1, 3)
+	if Pathing.cell_of(state.floors, floor, Pathing.ENTRANCE_COL + 1, 4).is_empty():
+		state.place_tile(floor, Pathing.ENTRANCE_COL + 1, 4, "room")
+	if str(Pathing.cell_of(state.floors, floor, Pathing.ENTRANCE_COL + 1, 4).get("content", "")) == "":
+		_slot(state, floor, Pathing.ENTRANCE_COL + 1, 4)
+	var spike_cell := Pathing.cell_of(state.floors, 0, Pathing.ENTRANCE_COL, 2)
 	var spiked := str(spike_cell.get("content", "")) == "spike"
 	var want_spike := not pull_spike or (not state.veteran_survived and state.danger < 50)
 	if want_spike and not spiked and state.owned.has("spike"):
-		state.set_content(0, 2, 2, "spike")
+		state.set_content(0, Pathing.ENTRANCE_COL, 2, "spike")
 	elif not want_spike and spiked:
-		state.set_content(0, 2, 2, "")
-	if state.owned.has("glyph") and str(Pathing.cell_of(state.floors, 0, 2, 5).get("content", "")) == "":
-		state.set_content(0, 2, 5, "glyph")
+		state.set_content(0, Pathing.ENTRANCE_COL, 2, "")
+	if state.owned.has("glyph") and str(Pathing.cell_of(state.floors, 0, Pathing.ENTRANCE_COL, 5).get("content", "")) == "":
+		state.set_content(0, Pathing.ENTRANCE_COL, 5, "glyph")
 	_buy(state)
 
 

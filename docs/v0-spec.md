@@ -11,7 +11,7 @@ There is no build phase and no night phase. The dungeon stays open.
 3. **One minute** replaces the old dawn. At each minute the core refills, upkeep is paid, the mana trickle arrives, Interest settles, Briar Rest may grow, Danger decays, the guild grade moves at most one band, and a rival's clock advances. Mote offers a short tip now and then, and a three-line recap every few parties or every couple of minutes.
 
 ## 2. Grid and tiles
-- One floor is a **5×10 grid**. The **entrance** is fixed at the top-center cell and the **core** at the bottom, under the boss.
+- One floor is a **9×10 grid**. The **entrance** is fixed at the top-center cell and the **core** at the bottom, under the boss. The 2×2 Boss Room covers the center column. Older 5-wide saves shift every tile two columns right so the core stays centered.
 - The **Boss Room** is always a special **2×2** room directly above the core. It is pre-placed, has its own border, and cannot be moved or demolished. **Every party must beat the Warden there to reach the core.** A regular **Room** is 1×1. A **Big Room** (rank F) is a 2×2 the player places by its top-left cell.
 - Players place tiles in empty cells. A tile must connect to the entrance's network. **Parties wait until a path from the entrance to the Boss Room exists.**
 
@@ -80,7 +80,7 @@ The rank needs total core XP plus minimum Reputation, plus a trial where listed.
 
 ## 7. UI (portrait, one-handed)
 - **Top HUD:** the clock and mana sit beside three labeled bars: Interest, Danger, and core XP toward the next rank. The Danger bar marks the Oath warning (70) and the March raid (90). Rank, core HP, Reputation, and guild grade stay on the line under the bars. Log, Stats, and More stay on the HUD.
-- **Grid (about 960 px):** 96 px square tiles. A floor tab and vertical swipe switch floors once floor 2 exists.
+- **Grid:** 96 px square tiles on a 9×10 floor. The view starts zoomed out so the whole floor fits the 720-wide screen. One finger drags to pan, and a pinch zooms between that fit and full 96 px tiles. Taps still hit the cell under the finger. Floor tabs switch floors once floor 2 exists.
 - **Bottom tray (about 190 px):** cards for **owned** designs only. Tap a card, then a cell, to place. **Remove** is a trash tool on the tray: while it is on, tapping a hallway, trap, monster group, room, or big room asks for a confirm that shows the refund. The same **Remove** button is on the tile info popup. On the Boss Room and the core it is greyed out, with the reason shown. Tap a placed tile for a radial menu (upgrade, move, remove, change slot, promote a two-star group). Long-press for info. The tray also shows the **Design Shop** and the **1×, 2×, 4×, and Pause** controls. The shop lists each design as locked (with the rank or the absorb progress), buyable, or owned.
 - **Dungeon Stats** is an always-visible HUD button (icon and label). It opens rank and XP, mana and income per minute, Danger, Interest, guild grade, village stage, parties, kills by class, traps, rooms, Treasury value, chests given, and best mana from one party.
 - Parties are a little stronger (about 15–20% HP and attack) and can number up to 5. Larger parties show up more often at higher bands, Interest, or village stage. Mana and XP from a party of 5 are paid as if the party had 4. Only a March raid can destroy the core; any other party that breaks the Warden leaves the core at 1 HP.

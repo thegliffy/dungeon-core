@@ -39,7 +39,7 @@ func run() -> int:
 	check(state.pending_rank == "E", "E is next")
 	state.choose_upgrade(state.pending_offers[0])
 	check(state.floors.size() == 2, "floor 2 arrives with E")
-	check(str(Pathing.cell_of(state.floors, 0, 2, 8).get("kind", "")) == "stairs", "the stair replaces the old boss")
+	check(str(Pathing.cell_of(state.floors, 0, Pathing.ENTRANCE_COL, 8).get("kind", "")) == "stairs", "the stair replaces the old boss")
 	check(RankRules.shop_status(state.view(), "floor_2") == "owned", "floor 2 counts as owned once granted")
 	check(RankRules.shop_status(state.view(), "golem") == "buyable", "golem is buyable and not granted")
 	state.core_xp = int(Catalog.ranks["D"]["xp"])

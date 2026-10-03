@@ -86,23 +86,23 @@ func _traps() -> void:
 func _builds() -> void:
 	var state := GameState.new()
 	state.new_run(84)
-	check(state.place_tile(0, 2, 1, "hallway").ok, "a hallway can start building")
-	var hall := Pathing.cell_of(state.floors, 0, 2, 1)
+	check(state.place_tile(0, Pathing.ENTRANCE_COL, 1, "hallway").ok, "a hallway can start building")
+	var hall := Pathing.cell_of(state.floors, 0, Pathing.ENTRANCE_COL, 1)
 	check(float(hall.get("build", 0.0)) == float(Catalog.econ("build_hallway")), "a hallway takes the short build")
-	check(state.place_tile(0, 1, 1, "room").ok, "a room can start beside it")
-	var room := Pathing.cell_of(state.floors, 0, 1, 1)
+	check(state.place_tile(0, Pathing.ENTRANCE_COL - 1, 1, "room").ok, "a room can start beside it")
+	var room := Pathing.cell_of(state.floors, 0, Pathing.ENTRANCE_COL - 1, 1)
 	check(float(room.get("build", 0.0)) == float(Catalog.econ("build_room")), "a room takes about ten seconds")
-	check(state.set_content(0, 2, 1, "spike").ok, "a trap can be ordered while the tile finishes")
-	check(Economy.live_content(Pathing.cell_of(state.floors, 0, 2, 1)) == "", "a trap under construction does not fire")
-	check(str(Pathing.cell_of(state.floors, 0, 2, 1).get("content", "")) == "spike", "the ordered trap is stored on the tile")
+	check(state.set_content(0, Pathing.ENTRANCE_COL, 1, "spike").ok, "a trap can be ordered while the tile finishes")
+	check(Economy.live_content(Pathing.cell_of(state.floors, 0, Pathing.ENTRANCE_COL, 1)) == "", "a trap under construction does not fire")
+	check(str(Pathing.cell_of(state.floors, 0, Pathing.ENTRANCE_COL, 1).get("content", "")) == "spike", "the ordered trap is stored on the tile")
 	state.advance(float(Catalog.econ("build_hallway")) + 0.1)
-	check(Economy.live_content(Pathing.cell_of(state.floors, 0, 2, 1)) == "spike", "the trap arms when its build ends")
-	check(float(Pathing.cell_of(state.floors, 0, 1, 1).get("build", 0.0)) > 0.0, "the room is still building")
+	check(Economy.live_content(Pathing.cell_of(state.floors, 0, Pathing.ENTRANCE_COL, 1)) == "spike", "the trap arms when its build ends")
+	check(float(Pathing.cell_of(state.floors, 0, Pathing.ENTRANCE_COL - 1, 1).get("build", 0.0)) > 0.0, "the room is still building")
 	state.advance(float(Catalog.econ("build_room")))
-	check(float(Pathing.cell_of(state.floors, 0, 1, 1).get("build", 0.0)) == 0.0, "the room finishes on its own timer")
+	check(float(Pathing.cell_of(state.floors, 0, Pathing.ENTRANCE_COL - 1, 1).get("build", 0.0)) == 0.0, "the room finishes on its own timer")
 	for row in range(2, 8):
-		state.place_tile(0, 2, row, "hallway")
-	check(float(Pathing.cell_of(state.floors, 0, 2, 4).get("build", 0.0)) > 0.0, "a new hallway is still under construction")
+		state.place_tile(0, Pathing.ENTRANCE_COL, row, "hallway")
+	check(float(Pathing.cell_of(state.floors, 0, Pathing.ENTRANCE_COL, 4).get("build", 0.0)) > 0.0, "a new hallway is still under construction")
 	check(Pathing.gates_open(state.floors), "an unfinished tile can still be a path")
 
 
@@ -118,7 +118,7 @@ func _interval() -> void:
 	var state := GameState.new()
 	state.new_run(85)
 	for row in range(1, 8):
-		state.place_tile(0, 2, row, "hallway")
+		state.place_tile(0, Pathing.ENTRANCE_COL, row, "hallway")
 	state.next_party_at = 0.0
 	state.advance(0.05)
 	check(state.visitors_this_tick == 1 and state.active.size() == 1, "a party enters when the countdown elapses")
@@ -151,8 +151,8 @@ func _tick() -> void:
 func _spiked(seed: int) -> GameState:
 	var state := GameState.new()
 	state.new_run(seed)
-	state.place_tile(0, 2, 1, "hallway")
-	state.set_content(0, 2, 1, "spike")
+	state.place_tile(0, Pathing.ENTRANCE_COL, 1, "hallway")
+	state.set_content(0, Pathing.ENTRANCE_COL, 1, "spike")
 	state.complete_construction()
 	return state
 
