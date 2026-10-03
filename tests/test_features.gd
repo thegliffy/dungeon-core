@@ -10,6 +10,7 @@ func run() -> int:
 	_big_room()
 	_loot()
 	_stats()
+	_remove()
 	return fails
 
 
@@ -138,6 +139,55 @@ func _stats() -> void:
 	check(text.find("Parties 3") >= 0 and text.find("Traps triggered 2") >= 0, "stats show parties and traps")
 	check(text.find("Rooms built 1") >= 0 and text.find("big rooms built 1") >= 0, "stats show rooms and big rooms")
 	check(text.find("Treasury value") >= 0 and text.find("Chests given") >= 0 and text.find("Best mana") >= 0, "stats show treasury, chests, and best party")
+
+
+func _remove() -> void:
+	var state := GameState.new()
+	state.new_run(97)
+	var core := state.removal_preview(0, Pathing.CORE_COL, Pathing.CORE_ROW)
+	check(not core.ok and str(core.get("reason", "")) == "The core cannot be removed.", "the core cannot be removed")
+	var boss := state.removal_preview(0, Pathing.BOSS_COL, Pathing.BOSS_ROW)
+	check(not boss.ok and str(boss.get("reason", "")) == "The Boss Room cannot be removed.", "the boss room stays fixed")
+	var before: int = state.mana
+	check(state.place_tile(0, 2, 1, "hallway").ok, "a hallway can be placed for removal")
+	var cancel := state.remove_tile(0, 2, 1)
+	check(cancel.ok and int(cancel.get("refund", 0)) == 5 and state.mana == before, "cancelling a build refunds the full placement cost")
+	check(state.place_tile(0, 2, 1, "hallway").ok, "the hallway can be placed again")
+	state.complete_construction()
+	state.set_content(0, 2, 1, "spike")
+	state.complete_construction()
+	var armed_before: int = state.mana
+	var finished := state.remove_tile(0, 2, 1)
+	check(finished.ok and int(finished.get("refund", 0)) == Economy.refund(5) + Economy.refund(8), "a finished tile refunds half the placement cost")
+	check(state.mana == armed_before + int(finished.get("refund", 0)), "the half refund is paid")
+	for row in range(1, 7):
+		state.place_tile(0, 2, row, "hallway")
+	state.complete_construction()
+	var gap := state.removal_preview(0, 2, 4)
+	check(gap.ok and str(gap.get("warning", "")).find("boss") >= 0, "cutting the path warns that parties can't reach the boss")
+	check(state.remove_tile(0, 2, 4).ok and not Pathing.gates_open(state.floors), "the gap is allowed")
+	state.place_tile(0, 2, 4, "hallway")
+	state.place_tile(0, 1, 4, "room")
+	state.complete_construction()
+	var side := state.removal_preview(0, 1, 4)
+	check(side.ok and str(side.get("warning", "")) == "", "a side room does not cut the path")
+	state.set_content(0, 1, 4, "slime")
+	state.complete_construction()
+	state.active = [{"fighting": true, "done": false, "pos": Vector3i(0, 1, 4)}]
+	var busy := state.remove_tile(0, 1, 4)
+	check(not busy.ok and str(busy.get("reason", "")) == "Busy", "a tile in a fight is busy")
+	check(not Pathing.cell_of(state.floors, 0, 1, 4).is_empty(), "a busy tile stays")
+	state.active = [{"fighting": false, "done": false, "pos": Vector3i(0, 1, 4)}]
+	check(state.remove_tile(0, 1, 4).ok, "a party that is only walking does not block removal")
+	state.owned["big_room"] = true
+	state.mana += 40
+	var purse: int = state.mana
+	check(state.place_tile(0, 0, 1, "big_room").ok, "a big room can be placed for removal")
+	var quote := state.removal_preview(0, 1, 2)
+	check(int(quote.get("refund", 0)) == 28, "an unfinished big room refunds its full cost")
+	check(state.remove_tile(0, 1, 2).ok, "the big room can be cancelled")
+	check(Pathing.cell_of(state.floors, 0, 0, 1).is_empty() and Pathing.cell_of(state.floors, 0, 1, 2).is_empty(), "cancelling a big room frees all four cells")
+	check(state.mana == purse, "the full big-room cost comes back")
 
 
 func check(cond: bool, message: String) -> void:

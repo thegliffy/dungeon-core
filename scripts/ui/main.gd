@@ -28,6 +28,7 @@ var card_row: HBoxContainer
 var card_offset := 0.0
 var gates_button: Button
 var shop_button: Button
+var remove_button: Button
 var rest_button: Button
 var build_tray: Control
 var visit_tray: Control
@@ -36,6 +37,9 @@ var floor_row: HBoxContainer
 var speed_buttons: Dictionary = {}
 var pause_button: Button
 var selected_id := ""
+var remove_armed := false
+var pending_remove := Vector3i(-1, -1, -1)
+var info_at := Vector3i(-1, -1, -1)
 var move_from := Vector3i(-1, -1, -1)
 var radial_at := Vector3i(-1, -1, -1)
 var press_pos := Vector2.ZERO
@@ -217,6 +221,15 @@ func _make_build_tray() -> Control:
 	pause_button = _gold_button("Pause")
 	pause_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buttons.add_child(pause_button)
+	remove_button = _gold_button("Remove")
+	remove_button.icon = _trash_icon(Color("1a120c"))
+	remove_button.expand_icon = true
+	remove_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	remove_button.add_theme_constant_override("icon_max_width", 22)
+	remove_button.add_theme_font_size_override("font_size", 15)
+	remove_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	remove_button.tooltip_text = "Tap a placed tile to remove it."
+	buttons.add_child(remove_button)
 	rest_button = _gold_button("Rest the halls")
 	rest_button.visible = false
 	rest_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -418,6 +431,14 @@ func _tap(point: Vector2) -> void:
 		return
 	if Game.state.phase != "build" and Game.state.phase != "live":
 		return
+	if _hit_button(remove_button, point):
+		remove_armed = not remove_armed
+		if remove_armed:
+			selected_id = ""
+			move_from = Vector3i(-1, -1, -1)
+			grid.marks.clear()
+		_sync(false)
+		return
 	if _hit_button(shop_button, point):
 		screens_ui.show_shop(Game.state)
 		return
@@ -434,6 +455,7 @@ func _tap(point: Vector2) -> void:
 	var card := _card_at(point)
 	if card != "":
 		selected_id = "" if selected_id == card else card
+		remove_armed = false
 		move_from = Vector3i(-1, -1, -1)
 		_sync(false)
 		return
@@ -479,6 +501,24 @@ func _dispatch(act: String) -> void:
 		_sync(true)
 	elif act == "info_close":
 		screens_ui.hide_info()
+	elif act == "info_remove":
+		screens_ui.hide_info()
+		_ask_remove(info_at.x, info_at.y, info_at.z)
+	elif act == "info_remove_locked":
+		_toast(screens_ui.info_tip if screens_ui.info_tip != "" else "That tile cannot be removed.")
+	elif act == "remove_no":
+		screens_ui.hide_confirm()
+	elif act == "remove_yes":
+		screens_ui.hide_confirm()
+		var warning_at := pending_remove
+		var removed := Game.state.remove_tile(warning_at.x, warning_at.y, warning_at.z)
+		var note := str(removed.get("warning", ""))
+		if note == "" and bool(removed.get("ok", false)):
+			note = "Removed. Refund %d." % int(removed.get("refund", 0))
+		if note != "":
+			Game.state.last_event = note
+		if _apply(removed) and str(removed.get("warning", "")) != "":
+			_toast(str(removed.get("warning", "")))
 	elif act == "board_close" or act == "loot_close":
 		screens_ui.hide_board()
 		Game.state.loot_popup = {}
@@ -523,6 +563,9 @@ func _press_gates() -> void:
 
 func _tap_cell(cell: Vector2i) -> void:
 	var floor: int = grid.floor_index
+	if remove_armed:
+		_ask_remove(floor, cell.x, cell.y)
+		return
 	if move_from.x >= 0:
 		_apply(Game.state.move_tile(move_from.x, move_from.y, move_from.z, cell.x, cell.y))
 		move_from = Vector3i(-1, -1, -1)
@@ -584,7 +627,7 @@ func _radial(action: String) -> void:
 	if action == "upgrade":
 		_apply(Game.state.upgrade_content(radial_at.x, radial_at.y, radial_at.z))
 	elif action == "remove":
-		_apply(Game.state.remove_tile(radial_at.x, radial_at.y, radial_at.z))
+		_ask_remove(radial_at.x, radial_at.y, radial_at.z)
 		grid.selected = Vector2i(-1, -1)
 	elif action == "move":
 		move_from = radial_at
@@ -654,6 +697,58 @@ func _sync_preview() -> void:
 	grid.preview_ok = Game.state.can_place_tile(grid.floor_index, cell.x, cell.y, selected_id)
 
 
+func _ask_remove(floor: int, col: int, row: int) -> void:
+	var quote := Game.state.removal_preview(floor, col, row)
+	if not bool(quote.get("ok", false)):
+		_toast(str(quote.get("reason", "Busy")))
+		return
+	pending_remove = Vector3i(int(quote["floor"]), int(quote["col"]), int(quote["row"]))
+	screens_ui.show_remove_confirm(quote)
+
+
+func _remove_offer(floor: int, col: int, row: int) -> Dictionary:
+	var cell := Pathing.cell_of(Game.state.floors, floor, col, row)
+	var kind := str(cell.get("kind", ""))
+	if kind == "hallway" or kind == "room":
+		return {"mode": "ok", "tip": ""}
+	if kind == "boss":
+		return {"mode": "locked", "tip": "The Boss Room cannot be removed."}
+	if kind == "core":
+		return {"mode": "locked", "tip": "The core cannot be removed."}
+	if kind == "entrance" or kind == "stairs" or kind == "landing":
+		return {"mode": "locked", "tip": "That tile cannot be removed."}
+	return {"mode": "", "tip": ""}
+
+
+func _style_remove_button() -> void:
+	if remove_button == null:
+		return
+	if remove_armed:
+		remove_button.icon = _trash_icon(Color("f4ecdc"))
+		remove_button.add_theme_color_override("font_color", Color("f4ecdc"))
+		remove_button.add_theme_stylebox_override("normal", ArtBank.flat(Color("c45a4a"), 10))
+		remove_button.add_theme_stylebox_override("hover", ArtBank.flat(Color("d46b5c"), 10))
+		remove_button.add_theme_stylebox_override("pressed", ArtBank.flat(Color("8d3a32"), 10))
+	else:
+		remove_button.icon = _trash_icon(Color("1a120c"))
+		remove_button.add_theme_color_override("font_color", Color("1a120c"))
+		remove_button.add_theme_stylebox_override("normal", ArtBank.flat(Color("f0c14a"), 10))
+		remove_button.add_theme_stylebox_override("hover", ArtBank.flat(Color("ffd56a"), 10))
+		remove_button.add_theme_stylebox_override("pressed", ArtBank.flat(Color("c8962e"), 10))
+
+
+func _trash_icon(ink: Color) -> Texture2D:
+	var image := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0, 0, 0, 0))
+	image.fill_rect(Rect2i(12, 3, 8, 3), ink)
+	image.fill_rect(Rect2i(7, 7, 18, 3), ink)
+	image.fill_rect(Rect2i(9, 12, 3, 14), ink)
+	image.fill_rect(Rect2i(15, 12, 3, 14), ink)
+	image.fill_rect(Rect2i(21, 12, 3, 14), ink)
+	image.fill_rect(Rect2i(8, 26, 16, 3), ink)
+	return ImageTexture.create_from_image(image)
+
+
 func _stats_icon() -> Texture2D:
 	var image := Image.create(32, 32, false, Image.FORMAT_RGBA8)
 	image.fill(Color(0, 0, 0, 0))
@@ -682,7 +777,9 @@ func _long_press(point: Vector2) -> void:
 	if info == "":
 		return
 	var bits := info.split("|", false, 1)
-	screens_ui.show_info(bits[0], bits[1] if bits.size() > 1 else "")
+	info_at = Vector3i(grid.floor_index, cell.x, cell.y)
+	var offer := _remove_offer(grid.floor_index, cell.x, cell.y)
+	screens_ui.show_info(bits[0], bits[1] if bits.size() > 1 else "", str(offer["mode"]), str(offer["tip"]))
 
 
 func _info_for(floor: int, col: int, row: int) -> String:
@@ -713,7 +810,10 @@ func _info_for(floor: int, col: int, row: int) -> String:
 			var tile_id := str(cell.get("design", "hallway" if kind == "hallway" else "room"))
 			var tile := Catalog.design(tile_id)
 			body = str(tile.get("blurb", ""))
-			body += "\nPlacement %d · remove refunds %d." % [int(tile.get("placement_cost", 0)), Economy.refund(int(tile.get("placement_cost", 0)))]
+			var back := Economy.refund(int(tile.get("placement_cost", 0)))
+			if float(cell.get("build", 0.0)) > 0.0:
+				back = int(tile.get("placement_cost", 0))
+			body += "\nPlacement %d · remove refunds %d." % [int(tile.get("placement_cost", 0)), back]
 			if float(cell.get("build", 0.0)) > 0.0:
 				body += "\nBuilding. %0.1fs left. It cannot host a fight or a trap yet." % float(cell.get("build", 0.0))
 			if content != "":
@@ -776,7 +876,9 @@ func _sync(force_phase: bool) -> void:
 	var base := "Builds take a few seconds. Upkeep and +%d mana settle each minute." % int(Catalog.econ("daily_trickle"))
 	if not Pathing.gates_open(state.floors):
 		base = "Build a path to the Boss Room. Parties wait until it connects."
-	if selected_id != "":
+	if remove_armed:
+		hint.text = "Remove is on. Tap a hallway, trap, room, or big room."
+	elif selected_id != "":
 		hint.text = "Selected %s. Tap a cell, or the card again to cancel." % Catalog.design(selected_id).get("name", selected_id)
 	elif state.last_event != "":
 		hint.text = state.last_event
@@ -803,6 +905,7 @@ func _sync(force_phase: bool) -> void:
 	if force_phase or state.phase != shown_phase:
 		_enter_phase(state.phase)
 		shown_phase = state.phase
+	_style_remove_button()
 	_layout_grid()
 
 
@@ -812,6 +915,7 @@ func _enter_phase(phase: String) -> void:
 	screens_ui.hide_slot()
 	screens_ui.hide_radial()
 	screens_ui.hide_board()
+	screens_ui.hide_confirm()
 	screens_ui._summary.visible = false
 	screens_ui._rank.visible = false
 	screens_ui._fail.visible = false
@@ -1295,6 +1399,21 @@ func _screenshots() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await _capture(dir.path_join("08-dungeon-stats.png"))
+	screens_ui.hide_board()
+	Game.state.loot_popup = {}
+	Game.state.last_event = ""
+	Game.state.recap_life = 0.0
+	Game.state.speed = 0.0
+	remove_armed = true
+	_sync(true)
+	await get_tree().process_frame
+	await _capture(dir.path_join("09-remove-tool.png"))
+	var quote := Game.state.removal_preview(0, 2, 3)
+	pending_remove = Vector3i(int(quote.get("floor", 0)), int(quote.get("col", 2)), int(quote.get("row", 3)))
+	screens_ui.show_remove_confirm(quote)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _capture(dir.path_join("10-remove-confirm.png"))
 	print("SCREENSHOTS_OK ", dir)
 	get_tree().quit(0)
 

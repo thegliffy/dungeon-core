@@ -117,6 +117,7 @@ static func step_visit(floors: Array, visit: Dictionary, rng: RandomNumberGenera
 	var kind := str(cell.get("kind", ""))
 	var content := Economy.live_content(cell)
 	var cleared_now: Dictionary = visit["cleared"]
+	visit["fighting"] = false
 	visit["wait"] = float(Catalog.econ("party_step"))
 	if kind == "hallway" and content != "":
 		_grant_visit_xp(party, int(Catalog.econ("visit_xp_trap")))
@@ -142,6 +143,7 @@ static func step_visit(floors: Array, visit: Dictionary, rng: RandomNumberGenera
 			_emit(events, party, pos, "exit", 0.45, "%s fled the %s, +%d mana." % [_who(party), _content_hall(content), gained2], gained2)
 			_close_visit(visit)
 	elif kind == "room" and content != "" and not cleared_now.has(_id(pos)):
+		visit["fighting"] = true
 		visit["wait"] = 1.1
 		var fight := _resolve_fight(party, pos, content, int(cell.get("count", 1)), rng, siphon, gentle, false, int(cell.get("stars", 0)), int(cell.get("bonus_hp", 0)), int(cell.get("bonus_dmg", 0)))
 		visit["mana"] = int(visit["mana"]) + int(fight["mana"])
@@ -170,6 +172,7 @@ static func step_visit(floors: Array, visit: Dictionary, rng: RandomNumberGenera
 			_emit(events, party, pos, "exit", 0.4, "%s retreats from the %s room." % [_who(party), Catalog.design(content).get("name", "monster")], 0)
 			_close_visit(visit)
 	elif kind == "boss":
+		visit["fighting"] = true
 		visit["wait"] = 1.2
 		visit["saw_boss"] = true
 		var promoted: Dictionary = mods.get("promoted", {})

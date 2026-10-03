@@ -393,23 +393,56 @@ func move_tile(floor: int, col: int, row: int, dest_col: int, dest_row: int) -> 
 	return {"ok": true, "cost": cost}
 
 
-func remove_tile(floor: int, col: int, row: int) -> Dictionary:
+func removal_preview(floor: int, col: int, row: int) -> Dictionary:
 	var node := Pathing.anchor_of(floors, floor, col, row)
 	floor = node.x
 	col = node.y
 	row = node.z
 	var cell := Pathing.cell_of(floors, floor, col, row)
-	if cell.is_empty() or not _is_player_tile(str(cell.get("kind", ""))):
+	if cell.is_empty():
+		return _no("Nothing is built there.")
+	var kind := str(cell.get("kind", ""))
+	if kind == "boss":
+		return _no("The Boss Room cannot be removed.")
+	if kind == "core":
+		return _no("The core cannot be removed.")
+	if not _is_player_tile(kind):
 		return _no("That tile cannot be removed.")
-	var tile_id := str(cell.get("design", "hallway" if str(cell.get("kind", "")) == "hallway" else "room"))
-	var back := Economy.refund(int(Catalog.design(tile_id).get("placement_cost", 0)))
-	var content := str(cell.get("content", ""))
-	if content != "":
-		back += Economy.refund(int(Catalog.design(content).get("placement_cost", 0)))
+	if _fight_busy(floor, col, row):
+		return _no("Busy")
+	var span := maxi(1, int(cell.get("span", 1)))
+	var building := float(cell.get("build", 0.0)) > 0.0
+	var warning := ""
+	if _removal_breaks_path(floor, col, row, span):
+		warning = "Parties can't reach the boss until the path is rebuilt."
+	return {
+		"ok": true,
+		"refund": _removal_refund(cell),
+		"building": building,
+		"name": _removal_name(cell),
+		"content": str(cell.get("content", "")),
+		"content_name": _content_name(cell),
+		"span": span,
+		"warning": warning,
+		"floor": floor,
+		"col": col,
+		"row": row,
+	}
+
+
+func remove_tile(floor: int, col: int, row: int) -> Dictionary:
+	var preview := removal_preview(floor, col, row)
+	if not bool(preview.get("ok", false)):
+		return preview
+	var back := int(preview.get("refund", 0))
 	mana += back
-	_erase_block(floor, col, row, maxi(1, int(cell.get("span", 1))))
+	_erase_block(int(preview["floor"]), int(preview["col"]), int(preview["row"]), maxi(1, int(preview.get("span", 1))))
 	_sync_rng()
-	return {"ok": true, "refund": back}
+	var result := {"ok": true, "refund": back}
+	var warning := str(preview.get("warning", ""))
+	if warning != "":
+		result["warning"] = warning
+	return result
 
 
 func buy_design(design_id: String) -> Dictionary:
@@ -1359,6 +1392,64 @@ func _record_visit(packed: Dictionary, mana_gained: int) -> void:
 
 func _is_player_tile(kind: String) -> bool:
 	return kind == "hallway" or kind == "room"
+
+
+func _fight_busy(floor: int, col: int, row: int) -> bool:
+	var here := Vector3i(floor, col, row)
+	for item in active:
+		var visit: Dictionary = item
+		if not bool(visit.get("fighting", false)) or bool(visit.get("done", false)):
+			continue
+		var pos: Vector3i = visit["pos"]
+		if Pathing.anchor_of(floors, pos.x, pos.y, pos.z) == here:
+			return true
+	return false
+
+
+func _removal_breaks_path(floor: int, col: int, row: int, span: int) -> bool:
+	if not Pathing.gates_open(floors):
+		return false
+	var cells: Dictionary = floors[floor]["cells"]
+	var saved := {}
+	for dc in span:
+		for dr in span:
+			var id := Pathing.key(col + dc, row + dr)
+			if cells.has(id):
+				saved[id] = cells[id]
+				cells.erase(id)
+	var open := Pathing.gates_open(floors)
+	for id in saved.keys():
+		cells[id] = saved[id]
+	return not open
+
+
+func _removal_refund(cell: Dictionary) -> int:
+	var tile_id := str(cell.get("design", "hallway" if str(cell.get("kind", "")) == "hallway" else "room"))
+	var tile_cost := int(Catalog.design(tile_id).get("placement_cost", 0))
+	var content := str(cell.get("content", ""))
+	var content_cost := 0
+	if content != "":
+		content_cost = int(Catalog.design(content).get("placement_cost", 0))
+	if float(cell.get("build", 0.0)) > 0.0:
+		return tile_cost + content_cost
+	var back := Economy.refund(tile_cost)
+	if content != "":
+		back += Economy.refund(content_cost)
+	return back
+
+
+func _removal_name(cell: Dictionary) -> String:
+	var tile_id := str(cell.get("design", ""))
+	if tile_id != "":
+		return str(Catalog.design(tile_id).get("name", tile_id))
+	return "Hallway" if str(cell.get("kind", "")) == "hallway" else "Room"
+
+
+func _content_name(cell: Dictionary) -> String:
+	var content := str(cell.get("content", ""))
+	if content == "":
+		return ""
+	return str(Catalog.design(content).get("name", content))
 
 
 func _in_bounds(floor: int, col: int, row: int) -> bool:

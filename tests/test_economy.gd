@@ -46,6 +46,7 @@ func _refunds_and_upgrades() -> void:
 	check(not state.buy_design("net").ok, "a design is bought once")
 	check(state.place_tile(0, 2, 1, "hallway").ok, "place hallway")
 	check(state.set_content(0, 2, 1, "net").ok, "slot net")
+	state.complete_construction()
 	var before: int = state.mana
 	var removed: Dictionary = state.remove_tile(0, 2, 1)
 	check(removed.ok, "remove returns the tile")
