@@ -322,6 +322,70 @@ func show_sheet(sheet: Dictionary) -> void:
 	show_board(str(sheet.get("label", "Party")), PackedStringArray([Economy.party_block(sheet)]))
 
 
+func show_log(state: GameState, filter: String = "all") -> void:
+	_clear_layer(_board)
+	var dim := _dim(_board)
+	var panel := _panel(dim, 24)
+	panel.position = Vector2(20, 36)
+	panel.size = Vector2(680, 1180)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.add_theme_constant_override("separation", 8)
+	panel.add_child(box)
+	box.add_child(_title("Log"))
+	var chips := ["all", "combat", "mana", "build", "loot", "reputation"]
+	for row_index in 2:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		box.add_child(row)
+		for offset in 3:
+			var id: String = chips[row_index * 3 + offset]
+			var chip := _button(id.capitalize(), "log_filter:%s" % id)
+			chip.custom_minimum_size = Vector2(0, 44)
+			chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			chip.add_theme_font_size_override("font_size", 15)
+			if id != filter:
+				chip.modulate = Color(1, 1, 1, 0.42)
+			row.add_child(chip)
+			_hot(chip, "log_filter:%s" % id)
+	var close := _button("Close", "board_close")
+	close.custom_minimum_size = Vector2(0, 48)
+	box.add_child(close)
+	_hot(close, "board_close")
+	board_window = Control.new()
+	board_window.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	board_window.clip_contents = true
+	board_window.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(board_window)
+	board_content = VBoxContainer.new()
+	board_content.add_theme_constant_override("separation", 6)
+	board_window.add_child(board_content)
+	board_offset = 0.0
+	var shown := 0
+	for entry in state.event_log:
+		var row: Dictionary = entry
+		var kind := str(row.get("kind", "combat"))
+		if filter != "all" and kind != filter:
+			continue
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 8)
+		var stamp := _label(GameState.log_stamp(int(row.get("t", 0))), 15, Color("8a8074"))
+		stamp.custom_minimum_size = Vector2(64, 0)
+		line.add_child(stamp)
+		var body := _label(str(row.get("text", "")), 16, GameState.log_color(kind))
+		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.add_child(body)
+		var rows := maxi(1, int((str(row.get("text", "")).length() + 34) / 35))
+		line.custom_minimum_size = Vector2(620, rows * 22 + 4)
+		board_content.add_child(line)
+		shown += 1
+	if shown == 0:
+		board_content.add_child(_label("Nothing in this list yet.", 16, Color("b3a394")))
+	_board.visible = true
+	call_deferred("_fit_board")
+
+
 func show_board(title: String, lines: PackedStringArray) -> void:
 	_clear_layer(_board)
 	var dim := _dim(_board)
@@ -576,7 +640,8 @@ func _fit_lines(content: Control, window: Control) -> void:
 			label.custom_minimum_size = Vector2(width, row_h * float(rows))
 			height += row_h * float(rows) + 8.0
 		else:
-			height += 40.0
+			var need := maxf(40.0, child.custom_minimum_size.y)
+			height += need
 	content.size = Vector2(width, height)
 	content.custom_minimum_size = Vector2(width, height)
 	content.position.y = 0.0
