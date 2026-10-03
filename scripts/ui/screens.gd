@@ -15,6 +15,8 @@ var _info: Control
 var _slot: Control
 var _radial: Control
 var _board: Control
+var _confirm: Control
+var info_tip := ""
 var board_offset: float = 0.0
 var board_content: Control
 var board_window: Control
@@ -34,13 +36,14 @@ func _ready() -> void:
 	_slot = _full()
 	_radial = _full()
 	_board = _full()
-	for layer in [_shop, _summary, _rank, _fail, _info, _slot, _radial, _board]:
+	_confirm = _full()
+	for layer in [_shop, _summary, _rank, _fail, _info, _slot, _radial, _board, _confirm]:
 		layer.visible = false
 		add_child(layer)
 
 
 func hit(point: Vector2) -> String:
-	for layer in [_radial, _slot, _info, _board, _fail, _rank, _summary, _shop]:
+	for layer in [_confirm, _radial, _slot, _info, _board, _fail, _rank, _summary, _shop]:
 		if not layer.visible:
 			continue
 		for i in range(hotspots.size() - 1, -1, -1):
@@ -412,12 +415,13 @@ func show_fail(state: GameState) -> void:
 	_fail.visible = true
 
 
-func show_info(title: String, body: String) -> void:
+func show_info(title: String, body: String, remove_mode: String = "", remove_tip: String = "") -> void:
 	_clear_layer(_info)
+	info_tip = remove_tip
 	var dim := _dim(_info)
 	var panel := _panel(dim, 48)
-	panel.position = Vector2(48, 360)
-	panel.size = Vector2(624, 420)
+	panel.position = Vector2(48, 280)
+	panel.size = Vector2(624, 560)
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	box.add_theme_constant_override("separation", 12)
@@ -426,10 +430,68 @@ func show_info(title: String, body: String) -> void:
 	var body_label := _label(body, 18, Color("f4ecdc"))
 	body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(body_label)
+	if remove_mode != "":
+		var remove := _button("Remove", "info_remove" if remove_mode == "ok" else "info_remove_locked")
+		if remove_mode != "ok":
+			remove.disabled = true
+			remove.tooltip_text = remove_tip
+			remove.add_theme_color_override("font_disabled_color", Color("8a8074"))
+			remove.add_theme_color_override("font_color", Color("8a8074"))
+		box.add_child(remove)
+		_hot(remove, "info_remove" if remove_mode == "ok" else "info_remove_locked")
+		if remove_mode != "ok" and remove_tip != "":
+			box.add_child(_label(remove_tip, 16, Color("b3a394")))
 	var button := _button("Close", "info_close")
 	box.add_child(button)
 	_hot(button, "info_close")
 	_info.visible = true
+
+
+func show_remove_confirm(quote: Dictionary) -> void:
+	_clear_layer(_confirm)
+	var dim := _dim(_confirm)
+	var panel := _panel(dim, 36)
+	panel.position = Vector2(56, 360)
+	panel.size = Vector2(608, 460)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.add_theme_constant_override("separation", 12)
+	panel.add_child(box)
+	box.add_child(_title("Remove %s?" % str(quote.get("name", "tile"))))
+	var detail := ""
+	if bool(quote.get("building", false)):
+		detail = "Cancels the build. Full refund: %d mana." % int(quote.get("refund", 0))
+	else:
+		detail = "Refund %d mana." % int(quote.get("refund", 0))
+	var content_name := str(quote.get("content_name", ""))
+	if content_name != "":
+		detail += "\n%s comes with it." % content_name
+	if int(quote.get("span", 1)) >= 2:
+		detail += "\nAll 4 cells are freed."
+	box.add_child(_label(detail, 20, Color("f4ecdc")))
+	var warning := str(quote.get("warning", ""))
+	if warning != "":
+		box.add_child(_label(warning, 18, Color("e07070")))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	box.add_child(row)
+	var yes := _button("Remove", "remove_yes")
+	yes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	yes.add_theme_stylebox_override("normal", ArtBank.flat(Color("c45a4a"), 10))
+	yes.add_theme_stylebox_override("hover", ArtBank.flat(Color("d46b5c"), 10))
+	yes.add_theme_stylebox_override("pressed", ArtBank.flat(Color("8d3a32"), 10))
+	yes.add_theme_color_override("font_color", Color("f4ecdc"))
+	row.add_child(yes)
+	_hot(yes, "remove_yes")
+	var no := _button("Cancel", "remove_no")
+	no.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(no)
+	_hot(no, "remove_no")
+	_confirm.visible = true
+
+
+func hide_confirm() -> void:
+	_confirm.visible = false
 
 
 func hide_info() -> void:
@@ -487,7 +549,7 @@ func hide_radial() -> void:
 
 
 func any_modal() -> bool:
-	return _shop.visible or _summary.visible or _rank.visible or _fail.visible or _info.visible or _slot.visible or _radial.visible or _board.visible
+	return _shop.visible or _summary.visible or _rank.visible or _fail.visible or _info.visible or _slot.visible or _radial.visible or _board.visible or _confirm.visible
 
 
 func _fit_board() -> void:

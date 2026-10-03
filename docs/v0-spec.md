@@ -64,7 +64,7 @@ The rank needs total core XP plus minimum Reputation, plus a trial where listed.
 **Placement rules:**
 - Slotting a trap or monster into a hallway or room pays its placement cost.
 - Upgrading a placed item to an owned tier II design pays the difference in placement cost.
-- Removing refunds 50% of the placement cost. Design purchases are never refunded.
+- Removing a finished tile refunds 50% of its placement cost, and of anything slotted in it. Cancelling a tile that is still building refunds 100% and stops the build. Design purchases are never refunded. A big room frees all four cells. The Boss Room and the core cannot be removed. A tile a party is fighting in says Busy and stays. Cutting the path is allowed, with a warning that parties can't reach the boss.
 - **Upkeep** each minute is 1 for each armed trap and monster group. A tile that is still building does not collect upkeep and does not add difficulty.
 
 **Pacing targets:**
@@ -81,7 +81,7 @@ The rank needs total core XP plus minimum Reputation, plus a trial where listed.
 ## 7. UI (portrait, one-handed)
 - **Top HUD (about 110 px):** the clock, mana, core XP and rank bar, Reputation, Danger, the guild grade, Briar Rest, and Mote.
 - **Grid (about 960 px):** 96 px square tiles. A floor tab and vertical swipe switch floors once floor 2 exists.
-- **Bottom tray (about 190 px):** cards for **owned** designs only. Tap a card, then a cell, to place. Tap a placed tile for a radial menu (upgrade, move, remove, change slot, promote a two-star group). Long-press for info. The tray also shows the **Design Shop** and the **1×, 2×, 4×, and Pause** controls. The shop lists each design as locked (with the rank or the absorb progress), buyable, or owned.
+- **Bottom tray (about 190 px):** cards for **owned** designs only. Tap a card, then a cell, to place. **Remove** is a trash tool on the tray: while it is on, tapping a hallway, trap, monster group, room, or big room asks for a confirm that shows the refund. The same **Remove** button is on the tile info popup. On the Boss Room and the core it is greyed out, with the reason shown. Tap a placed tile for a radial menu (upgrade, move, remove, change slot, promote a two-star group). Long-press for info. The tray also shows the **Design Shop** and the **1×, 2×, 4×, and Pause** controls. The shop lists each design as locked (with the rank or the absorb progress), buyable, or owned.
 - **Dungeon Stats** is an always-visible HUD button (icon and label). It opens rank and XP, mana and income per minute, Danger, Interest, guild grade, village stage, parties, kills by class, traps, rooms, Treasury value, chests given, and best mana from one party.
 - **Treasury and Boss Chest.** A dead adventurer drops one piece of gear into the Treasury (it still counts toward absorb). Absorb pays a little mana. The Boss Chest holds up to 3 items plus optional gold. A party that beats the boss takes it. Better contents raise Interest. An empty chest drops Interest.
 - **While parties walk:** a floating **Dodged**, **Disarmed**, or loot-drop label on the tile, and the latest line in the hint. Tap a party token for the sheet, including trap avoid.

@@ -1,6 +1,6 @@
 # Dungeon Core
 
-Android-first portrait game for Godot 4.7. You are the dungeon core. v0.2.1 plays ranks G through D in continuous time: parties arrive on a countdown, tiles build over a few seconds, and a rogue's aura covers the whole party.
+Android-first portrait game for Godot 4.7. You are the dungeon core. v0.2.2 plays ranks G through D in continuous time: parties arrive on a countdown, tiles build over a few seconds, and a Remove tool demolishes them with a confirm.
 
 The authoritative rules are in [docs/v0-spec.md](docs/v0-spec.md). [docs/design-plan.md](docs/design-plan.md) is the long-term G–SSS plan; the v0 spec wins wherever they differ.
 
@@ -8,7 +8,7 @@ The authoritative rules are in [docs/v0-spec.md](docs/v0-spec.md). [docs/design-
 
 There is no day and no night. The clock runs until you pause it, and **1×, 2×, and 4×** speed it up.
 
-1. **Build any time.** The top bar shows the clock, mana, core HP, core XP and rank, Reputation, Danger, and the guild grade. **Briar Rest** shows the village stage and population. **Mote** toggles short tips. The bar under that says when the next party arrives. **Stats** opens the dungeon panel. The bottom tray shows designs you already own. Tap a card, then a tile. A hallway or trap takes about 5 seconds, a room about 10, and the tile shows a progress bar. Until it finishes it cannot host a fight or a trap. Several tiles can build at once, even while a party is walking. Tap a finished tile for upgrade, move, remove, promote a two-star group, or a new slot. Long-press for details. The Design Shop sells each design once and shows whether it comes from a rank or from absorption.
+1. **Build any time.** The top bar shows the clock, mana, core HP, core XP and rank, Reputation, Danger, and the guild grade. **Briar Rest** shows the village stage and population. **Mote** toggles short tips. The bar under that says when the next party arrives. **Stats** opens the dungeon panel. The bottom tray shows designs you already own. Tap a card, then a tile. A hallway or trap takes about 5 seconds, a room about 10, and the tile shows a progress bar. Until it finishes it cannot host a fight or a trap. Several tiles can build at once, even while a party is walking. **Remove** on the tray is a trash tool: tap it, then a hallway, trap, room, or big room, and confirm the refund. A finished tile refunds half. A tile still building refunds the full cost and cancels the build. The Boss Room and the core stay greyed out. A tile in a fight says Busy. Cutting the path is allowed and warns that parties can't reach the boss. The same Remove button is on the tile info popup. Tap a finished tile for upgrade, move, remove, promote a two-star group, or a new slot. Long-press for details. The Design Shop sells each design once and shows whether it comes from a rank or from absorption.
 2. **Parties.** One party enters when the countdown hits zero, if a path reaches the Boss Room. Tap a token for that party's sheet, including trap avoid when a rogue is with them. A rogue's aura gives the whole party a chance to dodge each trap, and sometimes disarms it for the rest of the minute. A **Dodged** or **Disarmed** label floats on the tile. Dodges and disarms still give the party a little visit XP, and a disarm is a small Interest win.
 3. **Each minute.** Upkeep is paid, then the trickle arrives, the core refills, Interest settles, Briar Rest may grow, Danger decays, and the guild grade moves at most one band. Mote drops a tip now and then and a three-line recap every few parties or every couple of minutes.
 Parties only enter once a path runs from the entrance to the Boss Room. With no path, the countdown waits. Spells, kills, and the dungeon's difficulty pay mana and core XP. Kills and difficulty raise Danger. A rank-up offers one of three core upgrades and pauses the clock while you choose. Reaching rank D completes v0; the run can continue.
@@ -47,7 +47,13 @@ Interest starts at 70. It drops by 4 when the dungeon is more than 6 points easi
 - Rooms stay 1×1. Big Rooms are 2×2, unlocked at rank F, and the Boss Room is always a fixed 2×2 above the core.
 - Dead adventurers drop gear into the Treasury. The player stocks the Boss Chest. **Dungeon Stats** stays on the HUD and opens the full stats panel.
 
-Package id for the debug Android build: `com.thegliffy.dungeoncore`. Version name `0.2.1`, version code 3.
+## v0.2.2
+
+- **Remove** is a trash tool on the build tray, and a button on the tile info popup. Confirm shows the refund.
+- A finished tile refunds half its placement cost. Cancelling a build refunds all of it. A big room frees all four cells.
+- The Boss Room and the core cannot be removed. A tile in a fight says Busy. Cutting the path warns that parties can't reach the boss.
+
+Package id for the debug Android build: `com.thegliffy.dungeoncore`. Version name `0.2.2`, version code 4.
 
 ## Run and test
 
@@ -67,5 +73,5 @@ Headless runs cap at 60 fps. A watchdog kills a stuck headless game after 120 se
 Debug APK (arm64-v8a only, no Gradle project): install a JDK and the Android SDK, point Godot's editor settings at them and at a debug keystore, then:
 
 ```bash
-godot --headless --export-debug "Android" build/dungeon-core-0.2.1-debug.apk
+godot --headless --export-debug "Android" build/dungeon-core-0.2.2-debug.apk
 ```
