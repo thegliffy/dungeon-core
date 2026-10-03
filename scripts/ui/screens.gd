@@ -787,7 +787,7 @@ func _fit_shop() -> void:
 	var height := 0.0
 	for child in shop_content.get_children():
 		child.size.x = width
-		height += maxf(112.0, child.custom_minimum_size.y)
+		height += maxf(156.0, child.custom_minimum_size.y) + 8.0
 	shop_content.size = Vector2(width, height)
 	shop_content.custom_minimum_size = Vector2(width, height)
 
@@ -797,8 +797,9 @@ func _shop_row(state: GameState, id: String) -> Control:
 	var status := RankRules.shop_status(state.view(), id)
 	var row := PanelContainer.new()
 	row.add_theme_stylebox_override("panel", ArtBank.flat(Color("2e2438"), 8))
-	row.custom_minimum_size = Vector2(0, 112)
+	row.custom_minimum_size = Vector2(0, 156)
 	var box := HBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_child(box)
 	var icon_key := str(design.get("icon", ""))
 	var icon := TextureRect.new()
@@ -814,6 +815,9 @@ func _shop_row(state: GameState, id: String) -> Control:
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_child(text)
 	text.add_child(_label(str(design.get("name", id)), 18, Color("f4ecdc")))
+	var facts := Economy.design_facts(design)
+	if facts != "":
+		text.add_child(_label(facts, 15, Color("f4ecdc")))
 	var source := Economy.source_text(design, state.absorb)
 	var rank_short := Catalog.rank_index(state.rank) < Catalog.rank_index(str(design.get("rank", "G")))
 	var detail := source

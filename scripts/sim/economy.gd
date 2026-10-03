@@ -368,6 +368,51 @@ static func absorb_ready(design: Dictionary, absorb: Dictionary) -> bool:
 	return int(absorb.get(str(design.get("absorb_type", "")), 0)) >= int(design.get("absorb_need", 1))
 
 
+static func design_facts(design: Dictionary) -> String:
+	var lines: PackedStringArray = []
+	var blurb := str(design.get("blurb", ""))
+	if blurb != "":
+		lines.append(blurb)
+	var stats := _design_stats(design)
+	if stats != "":
+		lines.append(stats)
+	return "\n".join(lines)
+
+
+static func _design_stats(design: Dictionary) -> String:
+	var kind := str(design.get("kind", ""))
+	var place := int(design.get("placement_cost", 0))
+	var upkeep := int(design.get("upkeep", 0))
+	if kind == "tile":
+		if int(design.get("span", 1)) >= 2:
+			return "2x2. Place %d. Group +%d, +%d HP, +%d attack." % [place, int(design.get("group_extra", 0)), int(design.get("bonus_hp", 0)), int(design.get("bonus_dmg", 0))]
+		if str(design.get("tile", "")) == "hallway":
+			return "Place %d. Holds one trap." % place
+		return "Place %d. Holds one monster group." % place
+	if kind == "trap":
+		if bool(design.get("lethal", false)):
+			return "%d damage. Lethal. Upkeep %d. Place %d." % [int(design.get("damage", 0)), upkeep, place]
+		if bool(design.get("glyph", false)):
+			return "Drains MP. Casters pay mana. Upkeep %d. Place %d." % [upkeep, place]
+		if bool(design.get("slow", false)):
+			return "Nonlethal. Slows the party. Upkeep %d. Place %d." % [upkeep, place]
+		return "Upkeep %d. Place %d." % [upkeep, place]
+	if kind == "monster":
+		var low := int(design.get("count_min", 1))
+		var high := int(design.get("count_max", low))
+		var group := str(low) if low == high else "%d-%d" % [low, high]
+		var attacks := int(design.get("attacks", 1))
+		var attack := str(int(design.get("dmg", 0)))
+		if attacks > 1:
+			attack = "%d x %d" % [int(design.get("dmg", 0)), attacks]
+		return "HP %d, attack %s, group %s. Upkeep %d. Place %d." % [int(design.get("hp", 0)), attack, group, upkeep, place]
+	if kind == "boss" or kind == "boss_upgrade":
+		return "HP %d, attack %d." % [int(design.get("hp", 0)), int(design.get("dmg", 0))]
+	if kind == "floor":
+		return "No mana cost."
+	return ""
+
+
 static func source_text(design: Dictionary, absorb: Dictionary) -> String:
 	if str(design.get("source", "rank")) == "absorb":
 		var need := int(design.get("absorb_need", 1))

@@ -95,7 +95,7 @@ func _loot() -> void:
 	var warrior := {
 		"members": [{
 			"name": "Ned", "cls": "warrior", "band": "novice", "level": 1,
-			"hp": 10, "hp_max": 40, "mp": 6, "mp_max": 6, "dmg": 7, "atk": 7, "def": 8, "spell": 2,
+			"hp": 26, "hp_max": 40, "mp": 6, "mp_max": 6, "dmg": 7, "atk": 7, "def": 8, "spell": 2,
 			"greed": 35, "courage": 80, "satisfaction": 0, "fear": 0, "visit_xp": 0,
 		}],
 		"band": "novice", "level": 1, "raid": false, "courage": 80, "greed": 35,

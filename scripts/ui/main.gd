@@ -1,6 +1,6 @@
 extends Control
 
-const HUD_H := 208
+const HUD_H := 170
 const FORE_H := 88
 const TICKER_H := 56
 const TRAY_H := 268
@@ -20,13 +20,13 @@ var hud_day: Label
 var hud_rank: Label
 var hud_mana: Label
 var hud_core: Label
-var hud_xp: Label
 var hud_rep: Label
-var hud_danger: Label
 var hud_grade: Label
+var interest_meter: MeterBar
+var danger_meter: MeterBar
+var xp_meter: MeterBar
 var village_button: Button
 var mote_button: Button
-var xp_bar: ProgressBar
 var forecast_label: Label
 var stats_button: Button
 var log_button: Button
@@ -111,38 +111,37 @@ func _build_ui() -> void:
 	var hud_box := VBoxContainer.new()
 	hud_box.add_theme_constant_override("separation", 0)
 	hud.add_child(hud_box)
-	var row1 := HBoxContainer.new()
-	hud_box.add_child(row1)
-	hud_day = _metric(row1, "Day 1", 20, Color("f4ecdc"))
-	hud_rank = _metric(row1, "Rank G", 20, Color("c9a6ff"))
-	hud_rank.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hud_rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var row2 := HBoxContainer.new()
-	hud_box.add_child(row2)
-	hud_mana = _metric(row2, "Mana 0", 18, Color("f0c14a"))
-	hud_core = _metric(row2, "Core 0", 18, Color("e07070"))
+	var meters := HBoxContainer.new()
+	meters.add_theme_constant_override("separation", 6)
+	meters.custom_minimum_size = Vector2(0, 56)
+	hud_box.add_child(meters)
+	var side := VBoxContainer.new()
+	side.custom_minimum_size = Vector2(118, 56)
+	side.alignment = BoxContainer.ALIGNMENT_CENTER
+	meters.add_child(side)
+	hud_day = _metric(side, "0:00", 16, Color("f4ecdc"))
+	hud_mana = _metric(side, "Mana 0", 16, Color("f0c14a"))
+	interest_meter = MeterBar.new()
+	interest_meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	meters.add_child(interest_meter)
+	danger_meter = MeterBar.new()
+	danger_meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	meters.add_child(danger_meter)
+	xp_meter = MeterBar.new()
+	xp_meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	meters.add_child(xp_meter)
+	var meta := HBoxContainer.new()
+	meta.add_theme_constant_override("separation", 8)
+	meta.custom_minimum_size = Vector2(0, 22)
+	hud_box.add_child(meta)
+	hud_rank = _metric(meta, "Rank G", 15, Color("c9a6ff"))
+	hud_core = _metric(meta, "Core 0", 15, Color("e07070"))
 	hud_core.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hud_core.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var row3 := HBoxContainer.new()
-	hud_box.add_child(row3)
-	hud_xp = _metric(row3, "XP 0", 16, Color("c9a6ff"))
-	xp_bar = ProgressBar.new()
-	xp_bar.custom_minimum_size = Vector2(180, 14)
-	xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	xp_bar.show_percentage = false
-	xp_bar.max_value = 100
-	row3.add_child(xp_bar)
-	var row4 := HBoxContainer.new()
-	hud_box.add_child(row4)
-	hud_rep = _metric(row4, "Rep 0", 16, Color("7dcea0"))
-	hud_danger = _metric(row4, "Danger 0", 16, Color("e07070"))
-	hud_danger.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hud_danger.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var row5 := HBoxContainer.new()
-	row5.add_theme_constant_override("separation", 8)
-	hud_box.add_child(row5)
-	hud_grade = _metric(row5, "Hearth", 16, Color("f0c14a"))
+	hud_core.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud_rep = _metric(meta, "Rep 0", 15, Color("7dcea0"))
+	hud_grade = _metric(meta, "Hearth", 15, Color("f0c14a"))
 	hud_grade.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hud_grade.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	village_button = _gold_button("Camp")
 	mote_button = _gold_button("Mote")
 	var stats_row := HBoxContainer.new()
@@ -1005,6 +1004,31 @@ func _info_for(floor: int, col: int, row: int) -> String:
 	return "%s|%s" % [title, body]
 
 
+func _paint_meters(state: GameState) -> void:
+	if interest_meter == null or danger_meter == null or xp_meter == null:
+		return
+	var ev := RankRules.evaluate(state.view())
+	var header := ""
+	var caption := "XP %d" % state.core_xp
+	var shown := state.core_xp
+	var need := 1
+	if str(ev.get("next", "")) == "":
+		shown = 1
+		need = 1
+	else:
+		need = maxi(1, int(ev.get("xp_need", 1)))
+		shown = mini(state.core_xp, need)
+		caption = "XP %d/%d" % [state.core_xp, need]
+		header = RankRules.trial_text(state.view(), str(ev["next"]))
+	interest_meter.set_meter("Interest %d" % state.interest, state.interest, 100, Color("3d9a6a"))
+	var marks: Array = [
+		{"at": int(Catalog.econ("danger_watched")), "label": "Oath", "color": Color("f0c14a")},
+		{"at": int(Catalog.econ("danger_raid")), "label": "March", "color": Color("fff4e4")},
+	]
+	danger_meter.set_meter("Danger %d" % state.danger, state.danger, 100, Color("c44848"), marks)
+	xp_meter.set_meter(caption, shown, need, Color("8a64d6"), [], header)
+
+
 func _sync(force_phase: bool) -> void:
 	var state := Game.state
 	if state == null:
@@ -1013,20 +1037,9 @@ func _sync(force_phase: bool) -> void:
 	hud_rank.text = "Rank %s%s" % [state.rank, " · v0 done" if state.v0_complete else ""]
 	hud_mana.text = "Mana %d" % state.mana
 	hud_core.text = "Core %d/%d" % [state.core_hp, state.core_hp_max]
-	var ev := RankRules.evaluate(state.view())
-	var need := int(ev.get("xp_need", state.core_xp if state.core_xp > 0 else 1))
-	if str(ev.get("next", "")) == "":
-		hud_xp.text = "XP %d · D" % state.core_xp
-		xp_bar.max_value = 1
-		xp_bar.value = 1
-	else:
-		var trial := RankRules.trial_text(state.view(), str(ev["next"]))
-		hud_xp.text = "XP %d/%d%s" % [state.core_xp, need, "" if trial == "" else "  " + trial]
-		xp_bar.max_value = maxi(1, need)
-		xp_bar.value = mini(state.core_xp, need)
 	hud_rep.text = "Rep %d" % state.reputation
-	hud_danger.text = "Danger %d" % state.danger
 	hud_grade.text = Economy.grade_name(state.guild_grade)
+	_paint_meters(state)
 	var stage := Economy.village_info(state.village_days)
 	village_button.text = "%s · %d" % [str(stage.get("name", "Camp")), int(stage.get("pop", 0))]
 	mote_button.text = "Mote" if state.tips_enabled else "Mote off"
@@ -1174,8 +1187,8 @@ func _tick_live(delta: float) -> void:
 	hud_mana.text = "Mana %d" % Game.state.mana
 	hud_core.text = "Core %d/%d" % [Game.state.core_hp, Game.state.core_hp_max]
 	hud_rep.text = "Rep %d" % Game.state.reputation
-	hud_danger.text = "Danger %d" % Game.state.danger
 	hud_grade.text = Economy.grade_name(Game.state.guild_grade)
+	_paint_meters(Game.state)
 	forecast_label.text = _countdown_text(Game.state)
 	if Game.state.recap_life > 0.0 and Game.state.recap_text != "":
 		hint.text = Game.state.recap_text
@@ -1719,6 +1732,33 @@ func _screenshots() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await _capture(dir.path_join("18-treasury-empty.png"))
+	screens_ui.hide_board()
+	Game.state.interest = 78
+	Game.state.danger = 74
+	Game.state.core_xp = 90
+	Game.state.clock = 125
+	Game.state.mana = 86
+	Game.state.guild_grade = "banner"
+	_sync(true)
+	await get_tree().process_frame
+	await _capture(dir.path_join("19-hud-bars.png"))
+	screens_ui.show_shop(Game.state)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _capture(dir.path_join("20-shop-descriptions.png"))
+	screens_ui.hide_shop()
+	Game.state.event_log.clear()
+	Game.state.clock = 48
+	Game.state.log_line("reputation", "Bram's party presses on (win est 62%).")
+	Game.state.clock = 66
+	Game.state.log_line("reputation", "Bram's party retreats (win est 28%).")
+	Game.state.clock = 70
+	Game.state.log_line("combat", "The party cleared the Slime room.")
+	_sync(true)
+	screens_ui.show_log(Game.state, "all")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _capture(dir.path_join("21-log-delve.png"))
 	print("SCREENSHOTS_OK ", dir)
 	get_tree().quit(0)
 

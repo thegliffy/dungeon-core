@@ -74,14 +74,6 @@ static func step_visit(floors: Array, visit: Dictionary, rng: RandomNumberGenera
 		_emit(events, party, pos, "exit", 0.4, "%s leaves satisfied." % _who(party), 0)
 		_close_visit(visit)
 		return
-	if int(party["fear"]) > int(party["courage"]) and not bool(party["raid"]):
-		visit["outcome"] = "fled"
-		visit["flee_kind"] = "fear"
-		var gained := _panic_cast(party, events, pos, siphon, rng)
-		visit["mana"] = int(visit["mana"]) + gained
-		_emit(events, party, pos, "exit", 0.45, "%s fled the %s, +%d mana." % [_who(party), _place_name(floors, pos), gained], gained)
-		_close_visit(visit)
-		return
 	var path: Array = visit["path"]
 	var path_i := int(visit["path_i"])
 	if path.is_empty() or path_i >= path.size():
@@ -105,8 +97,20 @@ static func step_visit(floors: Array, visit: Dictionary, rng: RandomNumberGenera
 			return
 		path_i = 1
 	var step: Vector3i = path[path_i]
-	visit["path_i"] = path_i + 1
 	var node := Pathing.anchor_of(floors, step.x, step.y, step.z)
+	if node != pos:
+		var verdict := judge_tile(party, floors, node, visit["known_deadly"], visit["cleared"], boss_tier, mods.get("promoted", {}), float(mods.get("clock", 0.0)))
+		if bool(verdict.get("threat", false)):
+			var win := int(verdict.get("win", 0))
+			if bool(verdict.get("press", false)):
+				_emit(events, party, pos, "delve", 0.2, "%s presses on (win est %d%%)." % [_who(party), win], 0)
+			else:
+				visit["outcome"] = "fled"
+				visit["flee_kind"] = "judged"
+				_emit(events, party, pos, "delve", 0.35, "%s retreats (win est %d%%)." % [_who(party), win], 0)
+				_close_visit(visit)
+				return
+	visit["path_i"] = path_i + 1
 	visit["pos"] = node
 	visit["steps"] = int(visit["steps"]) + 1
 	pos = node
@@ -134,13 +138,6 @@ static func step_visit(floors: Array, visit: Dictionary, rng: RandomNumberGenera
 		if _living(party).is_empty():
 			visit["outcome"] = "dead"
 			visit["flee_kind"] = ""
-			_close_visit(visit)
-		elif int(party["fear"]) > int(party["courage"]) and not bool(party["raid"]):
-			visit["outcome"] = "fled"
-			visit["flee_kind"] = "fear"
-			var gained2 := _panic_cast(party, events, pos, siphon, rng)
-			visit["mana"] = int(visit["mana"]) + gained2
-			_emit(events, party, pos, "exit", 0.45, "%s fled the %s, +%d mana." % [_who(party), _content_hall(content), gained2], gained2)
 			_close_visit(visit)
 	elif kind == "room" and content != "" and not cleared_now.has(_id(pos)):
 		visit["fighting"] = true
@@ -248,6 +245,7 @@ static func _close_visit(visit: Dictionary) -> void:
 			rep += int(Catalog.econ("flee_fear_rep"))
 			danger += int(Catalog.econ("flee_fear_danger"))
 		else:
+			# A judged retreat, like leaving bored, costs reputation and adds no Danger.
 			rep += int(Catalog.econ("flee_bored_rep"))
 	xp += Economy.xp_from_mana(mana)
 	visit["rep"] = rep
@@ -323,10 +321,7 @@ static func _score(floors: Array, party: Dictionary, origin: Vector3i, cell: Vec
 	var ident := _id(cell)
 	var score := 0
 	if kind == "boss":
-		if _wants_boss(party, boss_tier):
-			score = 120 if bool(party["raid"]) else 42
-		else:
-			return -1
+		score = 160 if bool(party["raid"]) else 110
 	elif kind == "room":
 		if content != "" and not cleared.has(ident):
 			score = 34
@@ -344,20 +339,113 @@ static func _score(floors: Array, party: Dictionary, origin: Vector3i, cell: Vec
 	return score
 
 
-static func _wants_boss(party: Dictionary, boss_tier: int) -> bool:
-	if bool(party.get("raid", false)):
-		return true
-	var hp := 0
-	var hp_max := 0
-	for member in _living(party):
-		hp += int(member["hp"])
-		hp_max += int(member["hp_max"])
-	if hp_max <= 0:
+static func judge_tile(party: Dictionary, floors: Array, pos: Vector3i, known_deadly: Dictionary, cleared: Dictionary, boss_tier: int, promoted: Dictionary, clock: float) -> Dictionary:
+	var living := _living(party)
+	if living.is_empty():
+		return {"win": 0, "press": false, "threat": false}
+	var power := 0.0
+	var hp_sum := 0
+	var hp_max_sum := 0
+	var weakest := 999999
+	var caution := 0
+	for member in living:
+		var person: Dictionary = member
+		var hp := int(person.get("hp", 0))
+		var hp_max := maxi(1, int(person.get("hp_max", hp)))
+		var ratio := clampf(float(hp) / float(hp_max), 0.0, 1.0)
+		var swing := float(int(person.get("dmg", 1))) * (0.65 + 0.35 * ratio)
+		if str(person.get("cls", "")) == "mage":
+			var mp := int(person.get("mp", 0))
+			var mp_max := maxi(1, int(person.get("mp_max", mp)))
+			if mp < 4:
+				caution = maxi(caution, 12)
+				swing *= 0.8
+			elif mp * 2 < mp_max:
+				caution = maxi(caution, 6)
+		if str(person.get("cls", "")) == "warrior":
+			swing *= 1.08
+		power += swing
+		hp_sum += hp
+		hp_max_sum += hp_max
+		weakest = mini(weakest, hp)
+	var cell := Pathing.cell_of(floors, pos.x, pos.y, pos.z)
+	var kind := str(cell.get("kind", ""))
+	var content := Economy.live_content(cell)
+	var ident := _id(pos)
+	var threat := 0.0
+	var blow := 0
+	var is_threat := false
+	if kind == "boss":
+		is_threat = true
+		var stats := Economy.boss_stats(boss_tier, promoted)
+		var boss_hp := int(stats.get("hp", 1))
+		var boss_dmg := int(stats.get("dmg", 1))
+		threat = float(boss_hp) / 9.0 + float(boss_dmg) * 1.45
+		blow = boss_dmg
+	elif kind == "room" and content != "" and not cleared.has(ident):
+		is_threat = true
+		var design := Catalog.design(content)
+		var stars := int(cell.get("stars", 0))
+		var each_hp := int(design.get("hp", 10))
+		var each_dmg := int(design.get("dmg", 4))
+		if stars > 0:
+			each_hp = Economy.scaled_stat(each_hp, stars)
+			each_dmg = Economy.scaled_stat(each_dmg, stars)
+		each_hp += int(cell.get("bonus_hp", 0))
+		each_dmg += int(cell.get("bonus_dmg", 0))
+		var count := maxi(1, int(cell.get("count", 1)))
+		var attacks := maxi(1, int(design.get("attacks", 1)))
+		threat = float(each_hp) * float(count) / 5.5 + float(each_dmg) * float(attacks) * float(count) * 1.05
+		blow = each_dmg * attacks
+	elif kind == "hallway" and content != "":
+		var design := Catalog.design(content)
+		var disarmed := float(cell.get("disarmed_until", 0.0)) > clock
+		if not disarmed and bool(design.get("lethal", false)):
+			is_threat = true
+			var damage := int(design.get("damage", 10))
+			threat = float(damage) * 0.22
+			if known_deadly.has(ident):
+				threat *= 1.25
+			var avoid := int(Economy.party_aura(party).get("trap_avoid", 0))
+			if avoid > 0:
+				threat *= float(100 - mini(80, avoid)) / 100.0
+			blow = damage
+		elif not disarmed and (bool(design.get("glyph", false)) or bool(design.get("slow", false))):
+			is_threat = true
+			threat = 3.0
+	var win := 92
+	if is_threat:
+		var denom := power + threat
+		win = 50 if denom <= 0.0 else int(round(100.0 * power / denom))
+		win -= caution
+	win = clampi(win, 4, 96)
+	var low_pct := int(Catalog.econ("delve_low_hp_pct"))
+	var low := hp_max_sum > 0 and hp_sum * 100 < hp_max_sum * low_pct
+	var dying := is_threat and blow > 0 and weakest <= blow
+	var press := true
+	if is_threat and not bool(party.get("raid", false)):
+		press = win >= int(Catalog.econ("delve_press_pct"))
+		if low and dying:
+			press = false
+	return {"win": win, "press": press, "threat": is_threat}
+
+
+static func _collapsing(party: Dictionary, blow: int) -> bool:
+	var living := _living(party)
+	if living.is_empty() or blow <= 0:
 		return false
-	var ratio := float(hp) / float(hp_max)
-	var power := int(party["courage"]) + int(ratio * float(Catalog.econ("hp_courage_bonus")))
-	var need := int(Catalog.econ("boss_courage_need")) + (boss_tier - 1) * int(Catalog.econ("boss_courage_need_tier"))
-	return power >= need
+	var hp_sum := 0
+	var hp_max_sum := 0
+	var weakest := 999999
+	for member in living:
+		var person: Dictionary = member
+		var hp := int(person.get("hp", 0))
+		hp_sum += hp
+		hp_max_sum += maxi(1, int(person.get("hp_max", hp)))
+		weakest = mini(weakest, hp)
+	var low_pct := int(Catalog.econ("delve_low_hp_pct"))
+	var low := hp_max_sum > 0 and hp_sum * 100 < hp_max_sum * low_pct
+	return low and weakest <= blow
 
 
 static func _weight_fn(floors: Array, known_deadly: Dictionary, cleared: Dictionary) -> Callable:
@@ -475,9 +563,8 @@ static func _resolve_fight(party: Dictionary, pos: Vector3i, design_id: String, 
 	var guard := 0
 	while guard < 18 and not _living(party).is_empty() and _monsters_alive(monsters):
 		guard += 1
-		var stubborn := 0 if boss else 10
-		var break_chance := 65 if boss else 40
-		if not bool(party["raid"]) and int(party["fear"]) > int(party["courage"]) + stubborn and rng.randi_range(1, 100) <= break_chance:
+		var swing := dmg_each * maxi(1, int(design.get("attacks", 1)))
+		if not bool(party["raid"]) and _collapsing(party, swing):
 			fled = true
 			break
 		for member in _living(party):
@@ -575,16 +662,6 @@ static func _try_cast(member: Dictionary, rng: RandomNumberGenerator, siphon: in
 	return Economy.spell_leak(str(member["band"]), siphon)
 
 
-static func _panic_cast(party: Dictionary, events: Array, pos: Vector3i, siphon: int, rng: RandomNumberGenerator) -> int:
-	var mage: Dictionary = _first(party, "mage")
-	if mage.is_empty() or int(mage["hp"]) <= 0:
-		return 0
-	var leak := _try_cast(mage, rng, siphon, true)
-	if leak > 0:
-		_emit(events, party, pos, "cast", 0.25, "%s the mage panics, +%d mana." % [mage["name"], leak], leak)
-	return leak
-
-
 static func _note_absorb(party: Dictionary, key: String) -> void:
 	if key == "":
 		return
@@ -634,28 +711,8 @@ static func _random_living(party: Dictionary, rng: RandomNumberGenerator) -> Dic
 	return alive[rng.randi_range(0, alive.size() - 1)]
 
 
-static func _first(party: Dictionary, cls: String) -> Dictionary:
-	for member in party["members"]:
-		var person: Dictionary = member
-		if str(person["cls"]) == cls and int(person["hp"]) > 0:
-			return person
-	return {}
-
-
 static func _who(party: Dictionary) -> String:
 	return str(party.get("label", "A party"))
-
-
-static func _place_name(floors: Array, pos: Vector3i) -> String:
-	var cell := Pathing.cell_of(floors, pos.x, pos.y, pos.z)
-	var content := str(cell.get("content", ""))
-	if content != "":
-		return "%s hall" % Catalog.design(content).get("name", "hall")
-	return "hall"
-
-
-static func _content_hall(content: String) -> String:
-	return "%s hall" % Catalog.design(content).get("name", "trap")
 
 
 static func _id(cell: Vector3i) -> String:

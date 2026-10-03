@@ -1,6 +1,6 @@
 # Dungeon Core
 
-Android-first portrait game for Godot 4.7. You are the dungeon core. v0.3.0 plays ranks G through D in continuous time, with a phone-sized HUD, sound, and parties of up to five.
+Android-first portrait game for Godot 4.7. You are the dungeon core. v0.3.1 plays ranks G through D in continuous time, with Interest, Danger, and rank bars on the HUD, and parties that press on or retreat.
 
 The authoritative rules are in [docs/v0-spec.md](docs/v0-spec.md). [docs/design-plan.md](docs/design-plan.md) is the long-term G–SSS plan; the v0 spec wins wherever they differ.
 
@@ -68,7 +68,14 @@ Interest starts at 70. It drops by 4 when the dungeon is more than 6 points easi
 - The game saves when it pauses or loses focus. Android back closes the top panel, then asks before quitting.
 - Parties have about 15–20% more HP and attack. They can arrive as five. A party of five pays mana and XP as if it had four, so income stays relaxed. Only a March raid can destroy the core.
 
-Package id for the debug Android build: `com.thegliffy.dungeoncore`. Version name `0.3.0`, version code 6.
+## v0.3.1
+
+- The top of the HUD shows Interest, Danger, and core XP as labeled bars beside the clock and mana. The Danger bar marks Oath at 70 and March at 90.
+- Before each new tile, a party estimates its win chance from HP and power against the monster group, trap, or boss it can see. It presses on at 40% or better, and retreats below that, or when it is already low and the next hit would kill someone. A mage with little mana is more cautious. The log records the estimate.
+- Every Design Shop row names what the design does, its key stats, and how it unlocks.
+- Parties leave satisfied only after a long string of clears (satisfaction 96, was 30). A judged retreat costs the same reputation as leaving bored and adds no Danger.
+
+Package id for the debug Android build: `com.thegliffy.dungeoncore`. Version name `0.3.1`, version code 7.
 
 ## Run and test
 
@@ -88,5 +95,5 @@ Headless runs cap at 60 fps. A watchdog kills a stuck headless game after 120 se
 Debug APK (arm64-v8a only, no Gradle project): install a JDK and the Android SDK, point Godot's editor settings at them and at a debug keystore, then:
 
 ```bash
-godot --headless --export-debug "Android" build/dungeon-core-0.3.0-debug.apk
+godot --headless --export-debug "Android" build/dungeon-core-0.3.1-debug.apk
 ```

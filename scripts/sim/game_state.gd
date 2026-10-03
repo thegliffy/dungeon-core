@@ -1533,7 +1533,7 @@ func _log_kind(type: String) -> String:
 			return "mana"
 		"loot":
 			return "loot"
-		"enter", "exit":
+		"enter", "exit", "delve":
 			return "reputation"
 		"build":
 			return "build"
@@ -1562,7 +1562,7 @@ static func log_color(kind: String) -> Color:
 
 func _push_fx(ev: Dictionary, line: String) -> void:
 	var kind := str(ev.get("type", ""))
-	if kind == "move":
+	if kind == "move" or kind == "delve":
 		return
 	pending_fx.append({
 		"type": kind,
