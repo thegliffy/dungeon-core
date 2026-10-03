@@ -2,6 +2,7 @@ extends Control
 
 const HUD_H := 168
 const FORE_H := 36
+const TICKER_H := 68
 const TRAY_H := 188
 
 var grid: GridView
@@ -20,7 +21,10 @@ var mote_button: Button
 var xp_bar: ProgressBar
 var forecast_label: Label
 var stats_button: Button
+var log_button: Button
 var hoard_button: Button
+var ticker: Control
+var ticker_labels: Array = []
 var toast: Label
 var hint: Label
 var card_window: Control
@@ -135,6 +139,17 @@ func _build_ui() -> void:
 	mote_button.custom_minimum_size = Vector2(96, 30)
 	mote_button.add_theme_font_size_override("font_size", 14)
 	row5.add_child(mote_button)
+	var stats_row := HBoxContainer.new()
+	stats_row.add_theme_constant_override("separation", 8)
+	hud_box.add_child(stats_row)
+	log_button = _gold_button("Log")
+	log_button.icon = _log_icon()
+	log_button.expand_icon = true
+	log_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	log_button.add_theme_constant_override("icon_max_width", 22)
+	log_button.add_theme_font_size_override("font_size", 16)
+	log_button.custom_minimum_size = Vector2(128, 44)
+	stats_row.add_child(log_button)
 	stats_button = _gold_button("Dungeon Stats")
 	stats_button.icon = _stats_icon()
 	stats_button.expand_icon = true
@@ -142,7 +157,8 @@ func _build_ui() -> void:
 	stats_button.add_theme_constant_override("icon_max_width", 28)
 	stats_button.add_theme_font_size_override("font_size", 18)
 	stats_button.custom_minimum_size = Vector2(0, 44)
-	hud_box.add_child(stats_button)
+	stats_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stats_row.add_child(stats_button)
 
 	var fore := PanelContainer.new()
 	fore.custom_minimum_size = Vector2(0, FORE_H)
@@ -172,6 +188,8 @@ func _build_ui() -> void:
 	grid.size = Vector2(Pathing.COLS * 96, Pathing.ROWS * 96)
 	host.add_child(grid)
 
+	ticker = _make_ticker()
+	root.add_child(ticker)
 	build_tray = _make_build_tray()
 	root.add_child(build_tray)
 	visit_tray = _make_visit_tray()
@@ -197,6 +215,59 @@ func _build_ui() -> void:
 	toast.set_anchors_preset(Control.PRESET_FULL_RECT)
 	toast_panel.add_child(toast)
 	_apply_safe_area()
+
+
+func _make_ticker() -> Control:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(0, TICKER_H)
+	panel.add_theme_stylebox_override("panel", ArtBank.flat(Color("1a1422"), 0))
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 0)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(box)
+	ticker_labels = []
+	for _i in 3:
+		var label := Label.new()
+		label.add_theme_font_size_override("font_size", 14)
+		label.clip_text = true
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.custom_minimum_size = Vector2(0, 20)
+		box.add_child(label)
+		ticker_labels.append(label)
+	return panel
+
+
+func _hit_ticker(point: Vector2) -> bool:
+	return ticker != null and ticker.visible and ticker.get_global_rect().has_point(point)
+
+
+func _paint_ticker() -> void:
+	if ticker_labels.is_empty() or Game.state == null:
+		return
+	var fade := [1.0, 0.86, 0.7]
+	var shown := 0
+	for entry in Game.state.event_log:
+		if shown >= ticker_labels.size():
+			break
+		var row: Dictionary = entry
+		var label: Label = ticker_labels[shown]
+		label.visible = true
+		label.text = "%s  %s" % [GameState.log_stamp(int(row.get("t", 0))), str(row.get("text", ""))]
+		label.add_theme_color_override("font_color", GameState.log_color(str(row.get("kind", "combat"))))
+		label.modulate = Color(1, 1, 1, fade[shown])
+		shown += 1
+	if shown == 0:
+		var quiet: Label = ticker_labels[0]
+		quiet.visible = true
+		quiet.text = "The halls are quiet."
+		quiet.add_theme_color_override("font_color", Color("b3a394"))
+		quiet.modulate = Color(1, 1, 1, 0.55)
+		shown = 1
+	for index in range(shown, ticker_labels.size()):
+		var extra: Label = ticker_labels[index]
+		extra.visible = false
 
 
 func _make_build_tray() -> Control:
@@ -403,6 +474,9 @@ func _tap(point: Vector2) -> void:
 		if screens_ui._radial.visible and act == "block":
 			screens_ui.hide_radial()
 		return
+	if _hit_button(log_button, point) or _hit_ticker(point):
+		screens_ui.show_log(Game.state, "all")
+		return
 	if _hit_button(stats_button, point):
 		screens_ui.show_dungeon(Game.state)
 		return
@@ -522,6 +596,8 @@ func _dispatch(act: String) -> void:
 	elif act == "board_close" or act == "loot_close":
 		screens_ui.hide_board()
 		Game.state.loot_popup = {}
+	elif act.begins_with("log_filter:"):
+		screens_ui.show_log(Game.state, act.trim_prefix("log_filter:"))
 	elif act == "open_chest":
 		screens_ui.show_chest(Game.state)
 	elif act.begins_with("absorb:"):
@@ -749,6 +825,16 @@ func _trash_icon(ink: Color) -> Texture2D:
 	return ImageTexture.create_from_image(image)
 
 
+func _log_icon() -> Texture2D:
+	var image := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0, 0, 0, 0))
+	var ink := Color("1a120c")
+	image.fill_rect(Rect2i(6, 6, 20, 3), ink)
+	image.fill_rect(Rect2i(6, 14, 16, 3), ink)
+	image.fill_rect(Rect2i(6, 22, 12, 3), ink)
+	return ImageTexture.create_from_image(image)
+
+
 func _stats_icon() -> Texture2D:
 	var image := Image.create(32, 32, false, Image.FORMAT_RGBA8)
 	image.fill(Color(0, 0, 0, 0))
@@ -906,6 +992,7 @@ func _sync(force_phase: bool) -> void:
 		_enter_phase(state.phase)
 		shown_phase = state.phase
 	_style_remove_button()
+	_paint_ticker()
 	_layout_grid()
 
 
@@ -1006,6 +1093,7 @@ func _tick_live(delta: float) -> void:
 	grid.banner_col = Game.state.banner_at.y
 	grid.banner_row = Game.state.banner_at.z
 	grid.sparkle = Game.state.sparkle_life > 0.0
+	_paint_ticker()
 	_paint_party_tokens(Game.state)
 	grid.queue_redraw()
 
@@ -1414,6 +1502,30 @@ func _screenshots() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await _capture(dir.path_join("10-remove-confirm.png"))
+	screens_ui.hide_confirm()
+	Game.state.event_log.clear()
+	Game.state.clock = 8
+	Game.state.log_line("build", "Started Hallway. Cost 5. 5s to build.")
+	Game.state.clock = 18
+	Game.state.log_line("reputation", "A novice party arrives: Nia the rogue, Bram the warrior.")
+	Game.state.clock = 24
+	Game.state.log_line("combat", "Nia the rogue enters the Hallway (Spike).")
+	Game.state.clock = 25
+	Game.state.log_line("combat", "The Spike hits Bram the warrior for 8.")
+	Game.state.log_line("mana", "Sera the mage casts, +6 mana.")
+	Game.state.clock = 31
+	Game.state.log_line("loot", "Bram the warrior drops a Rusty Sword.")
+	Game.state.clock = 40
+	Game.state.log_line("reputation", "Guild notice: Oath. A March, and a raid, waits if this grade climbs.")
+	Game.state.speed = 0.0
+	remove_armed = false
+	_sync(true)
+	await get_tree().process_frame
+	await _capture(dir.path_join("11-log-ticker.png"))
+	screens_ui.show_log(Game.state, "all")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _capture(dir.path_join("12-log-panel.png"))
 	print("SCREENSHOTS_OK ", dir)
 	get_tree().quit(0)
 

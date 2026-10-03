@@ -1,6 +1,8 @@
 extends RefCounted
 class_name GameState
 
+const LOG_CAP := 200
+
 var day: int = 1
 var mana: int = 0
 var core_xp: int = 0
@@ -51,6 +53,7 @@ var raid_this_tick: bool = false
 var tick_parties: Array = []
 var active: Array = []
 var last_event: String = ""
+var event_log: Array = []
 var banner_text: String = ""
 var banner_life: float = 0.0
 var banner_at: Vector3i = Vector3i(-1, -1, -1)
@@ -155,6 +158,7 @@ func new_run(run_seed: int) -> void:
 	tick_parties = []
 	active = []
 	last_event = ""
+	event_log = []
 	banner_text = ""
 	banner_life = 0.0
 	banner_at = Vector3i(-1, -1, -1)
@@ -243,6 +247,7 @@ func place_tile(floor: int, col: int, row: int, design_id: String) -> Dictionary
 		}
 		if kind == "room":
 			rooms_built += 1
+	log_line("build", "Started %s. Cost %d. %ds to build." % [str(design.get("name", design_id)), cost, int(seconds)])
 	_sync_rng()
 	return {"ok": true}
 
@@ -312,6 +317,7 @@ func set_content(floor: int, col: int, row: int, design_id: String) -> Dictionar
 	cell["build"] = seconds
 	cell["build_total"] = seconds
 	floors[floor]["cells"][Pathing.key(col, row)] = cell
+	log_line("build", "Started %s. Cost %d. %ds to build." % [str(design.get("name", design_id)), cost, int(seconds)])
 	_sync_rng()
 	return {"ok": true, "count": count}
 
@@ -341,6 +347,7 @@ func upgrade_content(floor: int, col: int, row: int) -> Dictionary:
 	cell["build_total"] = seconds
 	floors[floor]["cells"][Pathing.key(col, row)] = cell
 	progress_today = true
+	log_line("build", "Upgrading to %s. Cost %d." % [str(Catalog.design(nxt).get("name", nxt)), cost])
 	_sync_rng()
 	return {"ok": true, "cost": cost}
 
@@ -436,6 +443,13 @@ func remove_tile(floor: int, col: int, row: int) -> Dictionary:
 		return preview
 	var back := int(preview.get("refund", 0))
 	mana += back
+	var verb := "Cancelled" if bool(preview.get("building", false)) else "Removed"
+	var label := str(preview.get("name", "tile"))
+	var extra := str(preview.get("content_name", ""))
+	if extra != "":
+		log_line("build", "%s %s and %s. Refund %d." % [verb, label, extra, back])
+	else:
+		log_line("build", "%s %s. Refund %d." % [verb, label, back])
 	_erase_block(int(preview["floor"]), int(preview["col"]), int(preview["row"]), maxi(1, int(preview.get("span", 1))))
 	_sync_rng()
 	var result := {"ok": true, "refund": back}
@@ -541,6 +555,7 @@ func _run_night(visitors: int) -> Dictionary:
 		if str(result["outcome"]) == "fled":
 			fled_count += 1
 		events.append_array(result["events"])
+		absorb_events(result["events"])
 		reports.append({
 			"label": result["label"],
 			"outcome": result["outcome"],
@@ -612,6 +627,11 @@ func continue_from_summary() -> Dictionary:
 
 
 func _dawn() -> Dictionary:
+	var interest_before := interest
+	var danger_before := danger
+	var grade_before := guild_grade
+	var stage_before := str(Economy.village_info(village_days).get("name", ""))
+	var starve_before := starvation_days
 	day += 1
 	core_hp = core_hp_max
 	var rival_pay := resolve_challenge(maxi(mana_this_tick, int(night.get("mana_earned", 0))))
@@ -622,6 +642,8 @@ func _dawn() -> Dictionary:
 	if bump > 0:
 		interest = Economy.clamp_meter(interest + bump)
 	var upkeep := Economy.total_upkeep(floors, int(upgrades.get("lean_upkeep", 0)))
+	if upkeep > 0:
+		log_line("mana", "Upkeep takes %d mana." % upkeep)
 	mana = maxi(0, mana - upkeep)
 	var visitors := int(night.get("visitors", 0))
 	if visitors == 0 and mana == 0:
@@ -629,18 +651,41 @@ func _dawn() -> Dictionary:
 	else:
 		starvation_days = 0
 	if starvation_days >= int(Catalog.econ("starvation_days")):
+		log_line("reputation", "Starvation: the halls go dark.")
 		phase = "fail"
 		fail_reason = "starvation"
 		_sync_rng()
 		return {"ok": true, "phase": phase}
-	mana += int(Catalog.econ("daily_trickle"))
+	if starvation_days > starve_before:
+		var hungry := Economy.starvation_warning(starvation_days)
+		if hungry != "":
+			log_line("reputation", hungry)
+	var trickle := int(Catalog.econ("daily_trickle"))
+	mana += trickle
+	if trickle > 0:
+		log_line("mana", "Trickle +%d mana." % trickle)
 	var stage := Economy.village_info(village_days)
-	mana += int(stage.get("dawn_mana", 0))
+	var village_pay := int(stage.get("dawn_mana", 0))
+	mana += village_pay
+	if village_pay > 0:
+		log_line("mana", "%s sends +%d mana." % [str(stage.get("name", "The village")), village_pay])
 	if interest >= int(Catalog.econ("village_interest")):
 		village_days += 1
 	danger = Economy.clamp_meter(danger - int(Catalog.econ("danger_decay")))
 	var target := Economy.grade_for_score(Economy.guild_score(danger, interest))
 	guild_grade = Economy.step_grade(guild_grade, target)
+	if interest != interest_before:
+		log_line("reputation", "Interest %d → %d." % [interest_before, interest])
+	if danger != danger_before:
+		log_line("reputation", "Danger %d → %d." % [danger_before, danger])
+	if guild_grade != grade_before:
+		log_line("reputation", "Guild grade %s → %s." % [Economy.grade_name(grade_before), Economy.grade_name(guild_grade)])
+		var watch := Economy.grade_warning(guild_grade)
+		if watch != "":
+			log_line("reputation", watch)
+	var stage_after := str(Economy.village_info(village_days).get("name", ""))
+	if stage_after != stage_before:
+		log_line("reputation", "Briar Rest becomes %s." % stage_after)
 	tick_rival()
 	spent_today = 0
 	ticks_since_recap += 1
@@ -669,6 +714,7 @@ func _offer_or_build() -> Dictionary:
 		pending_rank = str(ev["next"])
 		pending_offers = RankRules.offers_for(pending_rank, upgrades)
 		phase = "rankup"
+		log_line("reputation", "Rank %s is ready." % pending_rank)
 		_sync_rng()
 		return {"ok": true, "phase": phase, "rank": pending_rank}
 	phase = "live"
@@ -721,8 +767,8 @@ func complete_construction() -> void:
 		var cells: Dictionary = floor["cells"]
 		for id in cells.keys():
 			var cell: Dictionary = cells[id]
-			cell.erase("build")
-			cell.erase("build_total")
+			if float(cell.get("build", 0.0)) > 0.0:
+				_finish_build(cell)
 
 
 func party_countdown() -> float:
@@ -739,6 +785,8 @@ func _pay_tick_bonus() -> void:
 	mana += pay_m
 	core_xp += pay_x
 	danger = Economy.clamp_meter(danger + int(bonus["danger"]))
+	if pay_m > 0 or pay_x > 0:
+		log_line("mana", "Difficulty pays %d mana and %d XP." % [pay_m, pay_x])
 	mana_this_tick += pay_m
 	xp_this_tick += pay_x
 	danger_this_tick += int(bonus["danger"])
@@ -754,8 +802,7 @@ func _tick_builds(dt: float) -> void:
 				continue
 			left -= dt
 			if left <= 0.0:
-				cell.erase("build")
-				cell.erase("build_total")
+				_finish_build(cell)
 			else:
 				cell["build"] = left
 
@@ -774,6 +821,7 @@ func _maybe_spawn() -> void:
 	if guild_grade == "march" and not raid_this_tick:
 		party = PartyFactory.make_party(rng, "veteran", 4, true)
 		raid_this_tick = true
+		log_line("reputation", "Raid warning: a veteran party marches in.")
 	else:
 		var quality := int(stage.get("quality", 0))
 		if chest_renown > 0:
@@ -794,6 +842,7 @@ func _maybe_spawn() -> void:
 	parties_since_recap += 1
 	next_party_at = clock + Economy.party_interval(interest, village_days, draw)
 	var entered: Array = visit["events"]
+	absorb_events(entered)
 	if not entered.is_empty():
 		last_event = str(entered[entered.size() - 1].get("text", last_event))
 	_maybe_recap()
@@ -815,6 +864,7 @@ func _step_parties(dt: float) -> void:
 		VisitSim.step_visit(floors, visit, rng)
 		for index in range(before, events.size()):
 			var ev: Dictionary = events[index]
+			absorb_events([ev])
 			var text := str(ev.get("text", ""))
 			if text != "":
 				last_event = text
@@ -838,6 +888,8 @@ func _apply_visit(visit: Dictionary) -> void:
 	var pay_x := Economy.scale_income(int(packed["xp"]), interest)
 	mana += pay_m
 	core_xp += pay_x
+	if pay_m != 0 or pay_x != 0:
+		log_line("mana", "The core gains %d mana and %d XP from the party." % [pay_m, pay_x])
 	mana_this_tick += pay_m
 	xp_this_tick += pay_x
 	challenge_earned += pay_m
@@ -845,6 +897,10 @@ func _apply_visit(visit: Dictionary) -> void:
 	var danger_delta := int(packed["danger"])
 	reputation = Economy.clamp_meter(reputation + rep_delta)
 	danger = Economy.clamp_meter(danger + danger_delta)
+	if rep_delta != 0:
+		log_line("reputation", "Reputation %+d." % rep_delta)
+	if danger_delta != 0:
+		log_line("reputation", "Danger %+d from the party." % danger_delta)
 	rep_this_tick += rep_delta
 	danger_this_tick += danger_delta
 	kills += int(packed["kills"])
@@ -898,6 +954,7 @@ func choose_upgrade(upgrade_id: String) -> Dictionary:
 		core_hp_max += bonus
 		core_hp += bonus
 	rank = pending_rank
+	log_line("reputation", "Rank up to %s." % rank)
 	if rank == "E":
 		_add_floor_two()
 	if rank == "D":
@@ -986,6 +1043,7 @@ func to_dict() -> Dictionary:
 		"chest_items": chest_items.duplicate(true),
 		"chest_gold": chest_gold,
 		"chest_renown": chest_renown,
+		"event_log": event_log.duplicate(true),
 	}
 
 
@@ -1048,6 +1106,18 @@ func from_dict(data: Dictionary) -> void:
 	chest_items = data.get("chest_items", []).duplicate(true)
 	chest_gold = int(data.get("chest_gold", 0))
 	chest_renown = int(data.get("chest_renown", 0))
+	event_log = []
+	var saved_log: Array = data.get("event_log", [])
+	for entry in saved_log:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var row: Dictionary = entry
+		var line := str(row.get("text", ""))
+		if line == "":
+			continue
+		event_log.append({"t": int(row.get("t", 0)), "kind": str(row.get("kind", "combat")), "text": line})
+		if event_log.size() >= LOG_CAP:
+			break
 	rng.seed = seed_value
 	rng.state = rng_state
 
@@ -1077,9 +1147,16 @@ func grant_monster_xp(floor: int, col: int, row: int, amount: int) -> void:
 	var cell := Pathing.cell_of(floors, floor, col, row)
 	if cell.is_empty() or str(cell.get("content", "")) == "":
 		return
+	var before_stars := int(cell.get("stars", 0))
 	cell["mxp"] = int(cell.get("mxp", 0)) + amount
 	cell["stars"] = Economy.stars_for(int(cell["mxp"]))
 	floors[floor]["cells"][Pathing.key(col, row)] = cell
+	var group := str(Catalog.design(str(cell.get("content", ""))).get("name", "monster"))
+	log_line("combat", "The %s group gains %d XP." % [group, amount])
+	var after_stars := int(cell.get("stars", 0))
+	if after_stars > before_stars:
+		var word := "star" if after_stars == 1 else "stars"
+		log_line("combat", "The %s group reaches %d %s." % [group, after_stars, word])
 
 
 func promote_monster(floor: int, col: int, row: int) -> Dictionary:
@@ -1117,9 +1194,14 @@ func resolve_challenge(earned: int) -> int:
 	if bool(rival.get("resolved", false)):
 		return 0
 	rival["resolved"] = true
-	if earned < int(rival.get("goal", 0)):
+	var rival_name := str(rival.get("name", "A rival"))
+	var goal := int(rival.get("goal", 0))
+	if earned < goal:
+		log_line("reputation", "%s's mark is missed. It costs nothing." % rival_name)
 		return 0
-	return int(rival.get("reward", 0))
+	var reward := int(rival.get("reward", 0))
+	log_line("mana", "%s pays %d mana." % [rival_name, reward])
+	return reward
 
 
 func tick_rival() -> void:
@@ -1165,6 +1247,10 @@ func _spawn_rival() -> void:
 		"reward": int(Catalog.econ("rival_reward")),
 		"resolved": false,
 	}
+	if kind == "draw":
+		log_line("reputation", "%s draws visitors for %d minutes." % [name, int(rival.get("days", 0))])
+	else:
+		log_line("reputation", "%s posts a mark: earn %d mana this minute." % [name, int(rival.get("goal", 0))])
 
 
 func _arm_rival_gap() -> void:
@@ -1363,6 +1449,16 @@ func claim_chest() -> Dictionary:
 	var note := "Chest opened empty." if empty else "Chest %+d Interest." % delta
 	chest_note = note if chest_note == "" else chest_note + " " + note
 	loot_popup = result.duplicate(true)
+	if empty:
+		log_line("loot", "The chest opens empty.")
+	else:
+		var listed := ", ".join(names)
+		var gold := int(result.get("gold", 0))
+		if gold > 0:
+			listed = listed + (", " if listed != "" else "") + "%d gold" % gold
+		log_line("loot", "The chest opens: %s." % listed)
+	if delta != 0:
+		log_line("reputation", "Interest %+d from the chest." % delta)
 	_sync_rng()
 	return result
 
@@ -1388,6 +1484,74 @@ func _record_visit(packed: Dictionary, mana_gained: int) -> void:
 		drops_this_tick += 1
 	if bool(packed.get("chest_claimed", false)):
 		claim_chest()
+
+
+func log_line(kind: String, text: String) -> void:
+	if text == "":
+		return
+	event_log.push_front({"t": int(clock), "kind": kind, "text": text})
+	while event_log.size() > LOG_CAP:
+		event_log.pop_back()
+
+
+func absorb_events(events: Array) -> void:
+	for item in events:
+		var ev: Dictionary = item
+		var line := str(ev.get("text", ""))
+		if line == "":
+			line = str(ev.get("note", ""))
+		if line == "":
+			continue
+		log_line(_log_kind(str(ev.get("type", "combat"))), line)
+
+
+func _log_kind(type: String) -> String:
+	match type:
+		"cast":
+			return "mana"
+		"loot":
+			return "loot"
+		"enter", "exit":
+			return "reputation"
+		"build":
+			return "build"
+		_:
+			return "combat"
+
+
+static func log_stamp(seconds: int) -> String:
+	var whole := maxi(0, seconds)
+	return "%d:%02d" % [int(whole / 60.0), whole % 60]
+
+
+static func log_color(kind: String) -> Color:
+	match kind:
+		"mana":
+			return Color("7eb6ff")
+		"build":
+			return Color("b3a394")
+		"loot":
+			return Color("8ddea0")
+		"reputation":
+			return Color("f0c14a")
+		_:
+			return Color("e07070")
+
+
+func _finish_build(cell: Dictionary) -> void:
+	log_line("build", "%s finished." % _cell_build_name(cell))
+	cell.erase("build")
+	cell.erase("build_total")
+
+
+func _cell_build_name(cell: Dictionary) -> String:
+	var content := str(cell.get("content", ""))
+	if content != "":
+		return str(Catalog.design(content).get("name", content))
+	var tile_id := str(cell.get("design", ""))
+	if tile_id != "":
+		return str(Catalog.design(tile_id).get("name", tile_id))
+	return "Tile"
 
 
 func _is_player_tile(kind: String) -> bool:

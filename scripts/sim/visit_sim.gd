@@ -15,7 +15,7 @@ static func begin_visit(floors: Array, party_in: Dictionary, mods: Dictionary) -
 	var party: Dictionary = party_in.duplicate(true)
 	var pos := Pathing.entrance_cell(floors)
 	var events: Array = []
-	_emit(events, party, pos, "enter", 0.35, "%s enters the dungeon." % _who(party), 0)
+	_emit(events, party, pos, "enter", 0.35, _arrival_line(party), 0)
 	return {
 		"party": party,
 		"pos": pos,
@@ -112,7 +112,7 @@ static func step_visit(floors: Array, visit: Dictionary, rng: RandomNumberGenera
 	pos = node
 	var explored_now: Dictionary = visit["explored"]
 	explored_now[_id(pos)] = true
-	_emit(events, party, pos, "move", 0.28, "", 0)
+	_emit(events, party, pos, "move", 0.28, "", 0, -1, "", false, "%s enters the %s." % [_who(party), _tile_label(floors, pos)])
 	var cell := Pathing.cell_of(floors, pos.x, pos.y, pos.z)
 	var kind := str(cell.get("kind", ""))
 	var content := Economy.live_content(cell)
@@ -418,7 +418,8 @@ static func _resolve_trap(floors: Array, party: Dictionary, pos: Vector3i, conte
 		elif not target.is_empty():
 			known_deadly[_id(pos)] = true
 			triggered = 1
-			target["hp"] = int(target["hp"]) - int(design.get("damage", 10))
+			var blow := int(design.get("damage", 10))
+			target["hp"] = int(target["hp"]) - blow
 			party["fear"] = int(party["fear"]) + int(design.get("fear", 10))
 			if int(target["hp"]) <= 0:
 				var burst := _kill(party, target, gentle)
@@ -430,7 +431,7 @@ static func _resolve_trap(floors: Array, party: Dictionary, pos: Vector3i, conte
 				_emit(events, party, pos, "trap", 0.5, "The %s hall cuts down %s the %s, +%d mana." % [design.get("name", "Spike"), target["name"], target["cls"], int(burst["mana"])], int(burst["mana"]))
 			else:
 				party["satisfaction"] = int(party["satisfaction"]) + 2
-				_emit(events, party, pos, "trap", 0.4, "%s the %s is caught by the %s." % [target["name"], target["cls"], design.get("name", "trap")], 0)
+				_emit(events, party, pos, "trap", 0.4, "%s the %s is caught by the %s for %d." % [target["name"], target["cls"], design.get("name", "trap"), blow], 0)
 	else:
 		if avoid > 0 and rng.randi_range(1, 100) <= avoid:
 			dodges += 1
@@ -480,6 +481,7 @@ static func _resolve_fight(party: Dictionary, pos: Vector3i, design_id: String, 
 				dealt += 4
 				_emit(events, party, pos, "cast", 0.22, "%s the %s casts, +%d mana." % [member["name"], member["cls"], leak], leak)
 			_hurt_monster(monsters, dealt)
+			_emit(events, party, pos, "fight", 0.08, "%s the %s hits the %s for %d." % [member["name"], member["cls"], title, dealt], 0)
 			if not _monsters_alive(monsters):
 				break
 		if not _monsters_alive(monsters) or _living(party).is_empty():
@@ -491,7 +493,9 @@ static func _resolve_fight(party: Dictionary, pos: Vector3i, design_id: String, 
 				var target: Dictionary = _random_living(party, rng)
 				if target.is_empty():
 					break
-				target["hp"] = int(target["hp"]) - int(mon["dmg"])
+				var blow := int(mon["dmg"])
+				target["hp"] = int(target["hp"]) - blow
+				_emit(events, party, pos, "fight", 0.08, "The %s hits %s the %s for %d." % [title, target["name"], target["cls"], blow], 0)
 				party["fear"] = int(party["fear"]) + int(design.get("fear", 4))
 				if int(target["hp"]) <= 0:
 					var burst := _kill(party, target, gentle)
@@ -707,7 +711,37 @@ static func _collect_drops(visit: Dictionary, party: Dictionary, pos: Vector3i, 
 	visit["drops"] = drops
 
 
-static func _emit(events: Array, party: Dictionary, pos: Vector3i, type: String, pause: float, text: String, mana: int, core_hp: int = -1, banner: String = "", sparkle: bool = false) -> void:
+static func _arrival_line(party: Dictionary) -> String:
+	var names: PackedStringArray = PackedStringArray()
+	for member in party.get("members", []):
+		var person: Dictionary = member
+		names.append("%s the %s" % [str(person.get("name", "Someone")), str(person.get("cls", "adventurer"))])
+	var who := ", ".join(names)
+	if bool(party.get("raid", false)):
+		return "A raid party arrives: %s." % who
+	return "A %s party arrives: %s." % [str(party.get("band", "novice")), who]
+
+
+static func _tile_label(floors: Array, pos: Vector3i) -> String:
+	var cell := Pathing.cell_of(floors, pos.x, pos.y, pos.z)
+	var kind := str(cell.get("kind", "tile"))
+	if kind == "boss":
+		return "Boss Room"
+	if kind == "entrance":
+		return "entrance"
+	if kind == "core":
+		return "core"
+	var design_id := str(cell.get("design", ""))
+	var name := kind
+	if design_id != "":
+		name = str(Catalog.design(design_id).get("name", kind))
+	var content := str(cell.get("content", ""))
+	if content != "":
+		return "%s (%s)" % [name, str(Catalog.design(content).get("name", content))]
+	return name
+
+
+static func _emit(events: Array, party: Dictionary, pos: Vector3i, type: String, pause: float, text: String, mana: int, core_hp: int = -1, banner: String = "", sparkle: bool = false, note: String = "") -> void:
 	_sync_mood(party)
 	var event := {
 		"type": type,
@@ -726,4 +760,6 @@ static func _emit(events: Array, party: Dictionary, pos: Vector3i, type: String,
 		event["banner"] = banner
 	if sparkle:
 		event["sparkle"] = true
+	if note != "":
+		event["note"] = note
 	events.append(event)
