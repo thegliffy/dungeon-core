@@ -36,8 +36,10 @@ func _save() -> void:
 	state.log_line("loot", "The chest opens: Rusty Sword, 5 gold.")
 	var path := "/tmp/dungeon-core-log-save.json"
 	check(SaveCodec.write_state(state, path), "the log save writes")
-	var loaded = SaveCodec.read_state(path)
-	check(loaded != null, "the log save loads")
+	var loaded_result: Dictionary = SaveCodec.read_state(path)
+	check(str(loaded_result.get("status", "")) == "ok", "the log save loads")
+	var loaded = loaded_result.get("state", null)
+	check(loaded != null, "the log save returns a run")
 	if loaded == null:
 		return
 	check(loaded.event_log.size() == 2, "both lines round-trip")

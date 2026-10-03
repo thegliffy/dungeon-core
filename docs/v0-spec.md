@@ -1,6 +1,6 @@
 # Dungeon Core: v0 Build Spec
 
-**Date:** 2026-10-03 (v0.3.1) · **Engine:** Godot 4.7 · **Target:** Android, portrait 720×1280, top-down, touch-only, offline, autosave after every action
+**Date:** 2026-10-03 (v0.3.2) · **Engine:** Godot 4.7 · **Target:** Android, portrait 720×1280, top-down, touch-only, offline, autosave after every action
 **Source:** [docs/design-plan.md](design-plan.md). This spec wins for v0 wherever they differ.
 
 ## 1. Loop: continuous time
@@ -90,7 +90,7 @@ The rank needs total core XP plus minimum Reputation, plus a trial where listed.
 - **Treasury and Boss Chest.** A dead adventurer drops one piece of gear into the Treasury (it still counts toward absorb). Absorb pays a little mana. The Boss Chest holds up to 3 items plus optional gold. A party that beats the boss takes it. Better contents raise Interest. An empty chest drops Interest.
 - **While parties walk:** a floating **Dodged**, **Disarmed**, or loot-drop label on the tile, and the latest line in the hint. Tap a party token for the sheet, including trap avoid.
 - **Readability:** one icon per tile and slot type. Adventurers are small class-colored tokens. Danger shows as a tint on the screen edge.
-- **Settings** holds effect volume, ambient volume, mute, the tips toggle, and a confirmed save reset. The game saves when it pauses or loses focus. Android back closes the top panel, then asks before quitting. Sounds are short tones plus a quiet ambient loop.
+- **Settings** holds effect volume, ambient volume, mute, the tips toggle, and a confirmed save reset. The game saves when it pauses or loses focus. A missing save starts a new run. An unreadable or newer save is renamed to `save.bak-<timestamp>.json` (never overwritten) before that new run, and the hint shows one line that a backup was kept. Older saves migrate forward. Android back closes the top panel, then asks before quitting. Sounds are short tones plus a quiet ambient loop.
 
 ## 8. Defaults for open questions (so the build isn't blocked)
 - **Core control while parties walk:** place and upgrade tiles (they take a few seconds and stay inactive until finished). Speed and pause are the only controls on a party that is already inside.

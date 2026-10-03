@@ -53,6 +53,7 @@ var raid_this_tick: bool = false
 var tick_parties: Array = []
 var active: Array = []
 var last_event: String = ""
+var save_notice: String = ""
 var event_log: Array = []
 var pending_fx: Array = []
 var tutorial_step: int = 0
@@ -71,6 +72,7 @@ var parties_seen: int = 0
 var parties_killed: int = 0
 var parties_escaped: int = 0
 var bosses_cleared: int = 0
+var boss_attempts: int = 0
 var kills_by_class: Dictionary = {}
 var traps_triggered: int = 0
 var traps_dodged: int = 0
@@ -163,6 +165,7 @@ func new_run(run_seed: int) -> void:
 	tick_parties = []
 	active = []
 	last_event = ""
+	save_notice = ""
 	event_log = []
 	pending_fx = []
 	tutorial_step = 0
@@ -177,6 +180,7 @@ func new_run(run_seed: int) -> void:
 	parties_killed = 0
 	parties_escaped = 0
 	bosses_cleared = 0
+	boss_attempts = 0
 	kills_by_class = {}
 	traps_triggered = 0
 	traps_dodged = 0
@@ -1043,6 +1047,7 @@ func to_dict() -> Dictionary:
 		"parties_killed": parties_killed,
 		"parties_escaped": parties_escaped,
 		"bosses_cleared": bosses_cleared,
+		"boss_attempts": boss_attempts,
 		"kills_by_class": kills_by_class.duplicate(true),
 		"traps_triggered": traps_triggered,
 		"traps_dodged": traps_dodged,
@@ -1110,6 +1115,7 @@ func from_dict(data: Dictionary) -> void:
 	parties_killed = int(data.get("parties_killed", 0))
 	parties_escaped = int(data.get("parties_escaped", 0))
 	bosses_cleared = int(data.get("bosses_cleared", 0))
+	boss_attempts = int(data.get("boss_attempts", 0))
 	kills_by_class = data.get("kills_by_class", {}).duplicate(true)
 	traps_triggered = int(data.get("traps_triggered", 0))
 	traps_dodged = int(data.get("traps_dodged", 0))
@@ -1525,6 +1531,8 @@ func _record_visit(packed: Dictionary, mana_gained: int) -> void:
 		parties_killed += 1
 	elif outcome == "fled":
 		parties_escaped += 1
+	if bool(packed.get("saw_boss", false)):
+		boss_attempts += 1
 	traps_triggered += int(packed.get("traps", 0))
 	traps_dodged += int(packed.get("dodges", 0))
 	traps_disarmed += int(packed.get("disarms", 0))
