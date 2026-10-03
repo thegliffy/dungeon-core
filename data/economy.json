@@ -42,6 +42,8 @@
   "danger_watched": 70,
   "danger_raid": 90,
   "max_adventurers": 12,
+  "party_size_cap": 5,
+  "party_pay_heads": 4,
   "core_assault_rounds": 3,
   "assault_damage": {"warrior": 12, "rogue": 9, "mage": 7},
   "rep_party_thresholds": [8, 28, 55],

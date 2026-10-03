@@ -40,6 +40,16 @@ static func total_upkeep(floors: Array, lean_stacks: int) -> int:
 	return total
 
 
+static func party_income(amount: int, heads: int) -> int:
+	if amount == 0:
+		return 0
+	var cap := int(Catalog.econ("party_pay_heads"))
+	var size := maxi(1, heads)
+	if size <= cap:
+		return amount
+	return int(round(float(amount) * float(cap) / float(size)))
+
+
 static func spell_leak(band: String, siphon_stacks: int) -> int:
 	var table: Dictionary = Catalog.econ("spell_mana")
 	var amount := int(table.get(band, 6))

@@ -8,9 +8,10 @@ static func forecast(reputation: int, danger: int, interest: int, rng: RandomNum
 	var cap := int(Catalog.econ("max_adventurers"))
 	var raid_now := grade == "march" if grade != "" else danger >= int(Catalog.econ("danger_raid"))
 	if raid_now:
-		var raid := make_party(rng, "veteran", 4, true)
+		var raid_size := int(Catalog.econ("party_size_cap"))
+		var raid := make_party(rng, "veteran", raid_size, true)
 		parties.append(raid)
-		heads += 4
+		heads += raid_size
 	var slots := Economy.party_slots(reputation)
 	if raid_now:
 		slots = maxi(0, slots - 1)
@@ -26,7 +27,7 @@ static func forecast(reputation: int, danger: int, interest: int, rng: RandomNum
 	var band_name := Economy.grade_mix(grade) if grade != "" else Economy.danger_band(danger)
 	var bumped := false
 	for _i in slots:
-		var size := _size_for(band_name, rng)
+		var size := roll_size(band_name, interest, 0, rng)
 		if heads + size > cap:
 			size = cap - heads
 		if size < 1:
@@ -100,25 +101,49 @@ static func make_party(rng: RandomNumberGenerator, band: String, size: int, raid
 
 static func make_arrival(rng: RandomNumberGenerator, band_name: String, interest: int, extra_size: int, quality: int, raid: bool) -> Dictionary:
 	if raid:
-		return make_party(rng, "veteran", 4, true)
-	var size := _size_for(band_name, rng) + maxi(0, extra_size)
-	size = mini(4, maxi(1, size))
+		return make_party(rng, "veteran", int(Catalog.econ("party_size_cap")), true)
+	var size := roll_size(band_name, interest, extra_size, rng)
 	var level := Economy.soften_band(_level_for(band_name, rng), interest)
 	if quality > 0:
 		level = Economy.bump_band(level)
 	return make_party(rng, level, size, false)
 
 
-static func _size_for(band_name: String, rng: RandomNumberGenerator) -> int:
+static func roll_size(band_name: String, interest: int, village_extra: int, rng: RandomNumberGenerator) -> int:
+	var cap := int(Catalog.econ("party_size_cap"))
+	var roll := rng.randi_range(1, 100)
+	var size := 2
 	match band_name:
 		"safe":
-			return rng.randi_range(1, 2)
+			size = 1 if roll <= 62 else (2 if roll <= 94 else 3)
 		"challenging":
-			return rng.randi_range(2, 3)
+			if roll <= 28:
+				size = 2
+			elif roll <= 72:
+				size = 3
+			else:
+				size = 4
 		"deadly", "watched":
-			return rng.randi_range(2, 4)
+			if roll <= 18:
+				size = 3
+			elif roll <= 52:
+				size = 4
+			else:
+				size = 5
+		"raid":
+			size = cap
 		_:
-			return rng.randi_range(2, 3)
+			size = 2 if roll <= 55 else 3
+	if interest >= 80 and size < cap and rng.randi_range(1, 100) <= 40:
+		size += 1
+	elif interest >= 60 and band_name != "safe" and size < cap and rng.randi_range(1, 100) <= 22:
+		size += 1
+	size += maxi(0, village_extra)
+	return mini(cap, maxi(1, size))
+
+
+static func _size_for(band_name: String, rng: RandomNumberGenerator) -> int:
+	return roll_size(band_name, 70, 0, rng)
 
 
 static func _level_for(band_name: String, rng: RandomNumberGenerator) -> String:
@@ -137,7 +162,7 @@ static func _level_for(band_name: String, rng: RandomNumberGenerator) -> String:
 
 static func _class_for(band_name: String, rng: RandomNumberGenerator, raid: bool, index: int) -> String:
 	if raid:
-		var cycle := ["warrior", "mage", "rogue", "mage"]
+		var cycle := ["warrior", "mage", "rogue", "warrior", "mage"]
 		return cycle[index % cycle.size()]
 	var roll := rng.randi_range(1, 100)
 	match band_name:

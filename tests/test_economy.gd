@@ -105,7 +105,7 @@ func _tray_and_cap() -> void:
 		heads += party["members"].size()
 		if bool(party.get("raid", false)):
 			saw_raid = true
-			check(party["members"].size() <= 4, "raid party is at most 4")
+			check(party["members"].size() <= 5, "raid party is at most 5")
 	check(heads <= int(Catalog.econ("max_adventurers")), "forecast stays within 12 adventurers")
 	check(heads >= 1 and saw_raid, "a guild raid is forecast only at the raid threshold")
 
