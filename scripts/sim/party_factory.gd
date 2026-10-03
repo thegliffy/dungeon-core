@@ -98,6 +98,17 @@ static func make_party(rng: RandomNumberGenerator, band: String, size: int, raid
 	}
 
 
+static func make_arrival(rng: RandomNumberGenerator, band_name: String, interest: int, extra_size: int, quality: int, raid: bool) -> Dictionary:
+	if raid:
+		return make_party(rng, "veteran", 4, true)
+	var size := _size_for(band_name, rng) + maxi(0, extra_size)
+	size = mini(4, maxi(1, size))
+	var level := Economy.soften_band(_level_for(band_name, rng), interest)
+	if quality > 0:
+		level = Economy.bump_band(level)
+	return make_party(rng, level, size, false)
+
+
 static func _size_for(band_name: String, rng: RandomNumberGenerator) -> int:
 	match band_name:
 		"safe":

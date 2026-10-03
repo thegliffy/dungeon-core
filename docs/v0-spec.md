@@ -3,22 +3,25 @@
 **Date:** 2026-10-02 (rev. design shop) · **Engine:** Godot 4 · **Target:** Android, portrait 720×1280, top-down, touch-only, offline, autosave after every action
 **Source:** `/workspace/dungeon-core-plan.md`. This spec wins for v0 wherever they differ.
 
-## 1. Loop: turn-based days
-1. **Build phase (day, untimed):** place, upgrade, move, or remove tiles and slot contents, spending mana. A **visitor forecast** shows the parties coming tonight. Tap **Open the Gates** to begin.
-2. **Visit phase (night):** the day's parties enter one after another and play out on the grid. It's watchable, with **1×, 2×, 4×, and Skip**. No player input except speed and pause.
-3. **Day summary:** mana earned and spent, core XP, the Reputation and Danger changes, each party's outcome (happy, fled, dead), and rank progress. Then the next day starts.
+## 1. Loop: continuous time
+There is no build phase and no night phase. The dungeon stays open.
+
+1. **Parties arrive on a countdown**, about 42 seconds apart at a calm Interest. Higher Interest, or a later Briar Rest stage, shortens that gap a little and can send a slightly larger party. Low Interest lengthens it. The bar shows **Next party in Xs**. **1×, 2×, and 4×** speed the clock. **Pause** stops it. There is no skip.
+2. **Building happens at any time**, including while a party is walking. A hallway or trap takes about 5 seconds, a monster about 8, a room about 10. The tile shows a progress bar and cannot host a fight or a trap until the bar finishes. Several tiles can build at once. The tile can still be part of the path.
+3. **One minute** replaces the old dawn. At each minute the core refills, upkeep is paid, the mana trickle arrives, Interest settles, Briar Rest may grow, Danger decays, the guild grade moves at most one band, and a rival's clock advances. Mote offers a short tip now and then, and a three-line recap every few parties or every couple of minutes.
 
 ## 2. Grid and tiles
-- One floor is a **5×10 grid**. The **entrance** is fixed at the top-center cell and the **core** at the bottom-center cell.
-- The **Boss Room** is a single fixed tile directly above the core. It's the core's only open neighbor, so **every party must beat the boss to reach the core**.
-- Players place tiles in empty cells. A tile must connect to the entrance's network. **The gates won't open unless a path from the entrance to the Boss Room exists.**
+- One floor is a **5×10 grid**. The **entrance** is fixed at the top-center cell and the **core** at the bottom, under the boss.
+- The **Boss Room** is always a special **2×2** room directly above the core. It is pre-placed, has its own border, and cannot be moved or demolished. **Every party must beat the Warden there to reach the core.** A regular **Room** is 1×1. A **Big Room** (rank F) is a 2×2 the player places by its top-left cell.
+- Players place tiles in empty cells. A tile must connect to the entrance's network. **Parties wait until a path from the entrance to the Boss Room exists.**
 
 | Tile | Slot | Role |
 |---|---|---|
 | **Hallway** | 1 **trap** (optional) | Connects tiles. Traps trigger on parties passing through |
 | **Room** | 1 **monster group** (1–3 monsters) | Fights happen here. Clearing it gives adventurers XP plus a small automatic loot drop |
-| **Boss Room** (fixed, one) | 1 **boss** | The last fight before the core. A win gives big adventurer XP and loot plus Reputation |
-| **Core** (fixed) | none | Has HP. A party that beats the boss attacks it. Fully regenerates each day |
+| **Big Room** | 1 larger monster group | 2×2. Longer build, higher cost, more members and higher stats. Pathing treats it as one node |
+| **Boss Room** (fixed 2×2) | 1 **boss** | The last fight before the core. A win claims the Boss Chest |
+| **Core** (fixed) | none | Has HP. A party that beats the boss attacks it. Fully regenerates each minute |
 
 There are **no treasure, mana well, or rest alcove tiles in v0.** Loot only comes from clears, so greed is still driven by loot. Those tiles come later (§7).
 
@@ -27,22 +30,22 @@ There are **no treasure, mana well, or rest alcove tiles in v0.** Loot only come
 **Boss:** one boss, the **Warden** (placeholder name), with upgradeable tiers.
 
 ## 3. Adventurers
-- **Classes:** Warrior (tanky, casts rarely), Mage (fragile, casts often, the best feeder), Rogue (finds or disarms traps, greedy).
+- **Classes:** Warrior (tanky, casts rarely), Mage (fragile, casts often, the best feeder), Rogue (a party-wide trap aura: everyone can dodge, and the rogue sometimes disarms a trap for the rest of the minute). Class auras are data, so later classes can add their own party-wide modifiers.
 - **Parties** of 1–4, in 3 level bands (Novice, Seasoned, Veteran). Higher levels cast bigger spells, which means more mana.
 - **Stats:** HP, MP, greed, courage, satisfaction, fear.
 - **Pathing:** a weighted pathfind over connected tiles. Parties prefer unexplored rooms (XP and loot), avoid known deadly hallways (fear), and **only try the Boss Room** when courage plus party HP is high enough.
 - **Exits:** they leave happy when satisfaction passes a threshold, flee when fear beats courage, or die.
-- **Word of mouth:** each outcome changes Reputation and Danger and shapes the next day's forecast.
+- **Word of mouth:** each outcome changes Reputation and Danger and shapes the parties that arrive next.
 
 ## 4. Economy
-- **Mana (spending):** income comes from spells cast inside, Mana Glyph drains, and a death burst, plus a small daily trickle. It's spent on **one-time design purchases**, placing tiles, slotting traps, monsters, and the boss, upgrades, and **daily upkeep** for monsters and traps.
+- **Mana (spending):** income comes from spells cast inside, Mana Glyph drains, and a death burst, plus a small mana trickle each minute. It's spent on **one-time design purchases**, placing tiles, slotting traps, monsters, and the boss, upgrades, and **upkeep each minute** for monsters and traps.
 - **Core XP (rank):** a share of absorbed mana, a kill bonus, and a bonus when the boss repels a party.
 - **Reputation (0–100)** sets how many parties come. It rises with happy exits and boss wins, and drops when parties flee or the dungeon is empty.
-- **Danger (0–100)** sets the visitor mix: Safe below 20, Challenging from 20 to 50, Deadly from 50 to 75, and a **guild raid** at 75 or above. Kills raise it most, and it decays each day.
+- **Danger (0–100)** feeds the public guild grade (Hearth, Murmur, Banner, Oath, March), which sets the visitor mix. March is the raid. The grade moves at most one band each minute. Kills raise Danger, and it decays each minute.
 
 ## 5. Ranks and the Design Shop (G to D)
 
-**Ranking up never gives you tiles.** A higher rank only makes **designs available to buy** in the **Design Shop**, a separate build-phase screen. Each design is bought **once** with **mana** and is expensive, about **10 to 20 times one placement**. After that you pay the normal, cheap **placement cost** for every copy you place. The build tray only shows designs you own. Core XP is never spent, because it only drives rank.
+**Ranking up never gives you tiles.** A higher rank only makes **designs available to buy** in the **Design Shop**, which you can open while the clock is running. Each design is bought **once** with **mana** and is expensive, about **10 to 20 times one placement**. After that you pay the normal, cheap **placement cost** for every copy you place. The build tray only shows designs you own. Core XP is never spent, because it only drives rank.
 
 The rank needs total core XP plus minimum Reputation, plus a trial where listed. **All numbers are placeholder tuning targets.**
 
@@ -62,28 +65,30 @@ The rank needs total core XP plus minimum Reputation, plus a trial where listed.
 - Slotting a trap or monster into a hallway or room pays its placement cost.
 - Upgrading a placed item to an owned tier II design pays the difference in placement cost.
 - Removing refunds 50% of the placement cost. Design purchases are never refunded.
-- **Upkeep** per day is 1 for each trap and 2 to 5 for each monster group, by tier.
+- **Upkeep** each minute is 1 for each armed trap and monster group. A tile that is still building does not collect upkeep and does not add difficulty.
 
 **Pacing targets:**
-- Mana income is about 40 to 80 per day at G and about 150 per day by D, so **one new design costs about 3 to 5 days of saving**.
+- Mana income is about 40 to 80 per minute at G and about 150 per minute by D, so **one new design costs about 3 to 5 minutes of saving**.
 - That creates the core shop decision: save for a design, or place more of what you already own.
 - Rank-ups still offer a **pick one of 3** core upgrade: more mana per spell, less Danger per kill, more core HP, or cheaper upkeep.
 - A fail resets owned designs along with the run.
-- **Reaching rank D completes v0.** Target about 20 to 30 days and 60 to 90 minutes of play.
+- **Reaching rank D completes v0.** Target about 20 to 30 minutes at 1×.
 
 ## 6. Fail states
-- **Core destroyed:** a party beats the Warden and brings the core to 0 HP within a single night. **Run over.** Restart from rank G.
-- **Starvation:** 0 mana and 0 visitors for 3 days in a row means the dungeon goes dormant. **Run over.**
+- **Core destroyed:** a party beats the Warden and brings the core to 0 HP. **Run over.** Restart from rank G.
+- **Starvation:** 0 mana and no visitors for 8 minutes in a row means the dungeon goes dormant. A soft warning comes first. **Rest the halls** clears it for free. **Run over** only on the last minute.
 
 ## 7. UI (portrait, one-handed)
-- **Top HUD (about 110 px):** day number, mana, core XP and rank bar, Reputation, Danger.
+- **Top HUD (about 110 px):** the clock, mana, core XP and rank bar, Reputation, Danger, the guild grade, Briar Rest, and Mote.
 - **Grid (about 960 px):** 96 px square tiles. A floor tab and vertical swipe switch floors once floor 2 exists.
-- **Bottom tray (about 190 px):** cards for **owned** designs only. Tap a card, then a cell, to place. Tap a placed tile for a radial menu (upgrade, move, remove, change slot). Long-press for info. Build phase also shows the **Open the Gates** button and a **Design Shop** button. The shop lists each design as locked (with the rank needed), buyable (with its price), or owned.
-- **Visit phase:** speed controls and a scrolling visit log ("Mira the mage fled the Spike hall, +8 mana").
+- **Bottom tray (about 190 px):** cards for **owned** designs only. Tap a card, then a cell, to place. Tap a placed tile for a radial menu (upgrade, move, remove, change slot, promote a two-star group). Long-press for info. The tray also shows the **Design Shop** and the **1×, 2×, 4×, and Pause** controls. The shop lists each design as locked (with the rank or the absorb progress), buyable, or owned.
+- **Dungeon Stats** is an always-visible HUD button (icon and label). It opens rank and XP, mana and income per minute, Danger, Interest, guild grade, village stage, parties, kills by class, traps, rooms, Treasury value, chests given, and best mana from one party.
+- **Treasury and Boss Chest.** A dead adventurer drops one piece of gear into the Treasury (it still counts toward absorb). Absorb pays a little mana. The Boss Chest holds up to 3 items plus optional gold. A party that beats the boss takes it. Better contents raise Interest. An empty chest drops Interest.
+- **While parties walk:** a floating **Dodged**, **Disarmed**, or loot-drop label on the tile, and the latest line in the hint. Tap a party token for the sheet, including trap avoid.
 - **Readability:** one icon per tile and slot type. Adventurers are small class-colored tokens. Danger shows as a tint on the screen edge.
 
 ## 8. Defaults for open questions (so the build isn't blocked)
-- **Core control during visits:** none in v0. The player only watches.
+- **Core control while parties walk:** place and upgrade tiles (they take a few seconds and stay inactive until finished). Speed and pause are the only controls on a party that is already inside.
 - **Run structure:** one save per run, with a restart at G after a fail. No meta progression in v0.
 - **Tone and art:** neutral placeholder art, 96 px readable icons. Tone gets decided later.
 

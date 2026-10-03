@@ -3,163 +3,235 @@ class_name VisitSim
 
 
 static func simulate(floors: Array, party_in: Dictionary, rng: RandomNumberGenerator, mods: Dictionary) -> Dictionary:
+	var visit := begin_visit(floors, party_in, mods)
+	var guard := 0
+	while not bool(visit.get("done", false)) and guard < 80:
+		guard += 1
+		step_visit(floors, visit, rng)
+	return _pack_visit(visit)
+
+
+static func begin_visit(floors: Array, party_in: Dictionary, mods: Dictionary) -> Dictionary:
 	var party: Dictionary = party_in.duplicate(true)
+	var pos := Pathing.entrance_cell(floors)
 	var events: Array = []
-	var growth: Array = []
-	var mana := 0
-	var xp := 0
-	var rep := 0
-	var danger := 0
-	var kills := 0
-	var core_hp := int(mods.get("core_hp", 90))
-	var boss_tier := int(mods.get("boss_tier", 1))
+	_emit(events, party, pos, "enter", 0.35, "%s enters the dungeon." % _who(party), 0)
+	return {
+		"party": party,
+		"pos": pos,
+		"path": [],
+		"path_i": 0,
+		"done": false,
+		"outcome": "fled",
+		"flee_kind": "bored",
+		"events": events,
+		"growth": [],
+		"mana": 0,
+		"xp": 0,
+		"rep": 0,
+		"danger": 0,
+		"kills": 0,
+		"dodges": 0,
+		"disarms": 0,
+		"core_hp": int(mods.get("core_hp", 90)),
+		"saw_boss": false,
+		"repelled": false,
+		"core_destroyed": false,
+		"steps": 0,
+		"mods": mods.duplicate(true),
+		"explored": {},
+		"cleared": {},
+		"known_deadly": {},
+		"wait": float(Catalog.econ("party_step")),
+		"drops": [],
+		"traps": 0,
+		"chest_claimed": false,
+		"_dropped": {},
+	}
+
+
+static func step_visit(floors: Array, visit: Dictionary, rng: RandomNumberGenerator) -> void:
+	if bool(visit.get("done", false)):
+		return
+	var party: Dictionary = visit["party"]
+	var pos: Vector3i = visit["pos"]
+	var events: Array = visit["events"]
+	var mods: Dictionary = visit["mods"]
 	var siphon := int(mods.get("siphon", 0))
 	var gentle := int(mods.get("gentle", 0))
-	var explored := {}
-	var cleared := {}
-	var known_deadly := {}
-	var pos := Pathing.entrance_cell(floors)
-	var outcome := "fled"
-	var flee_kind := "bored"
-	var saw_boss := false
-	var repelled := false
-	var core_destroyed := false
-	var steps := 0
-
-	_emit(events, party, pos, "enter", 0.35, "%s enters the dungeon." % _who(party), 0)
-
-	while steps < 42 and not core_destroyed:
-		steps += 1
-		if _living(party).is_empty():
-			outcome = "dead"
-			break
-		if int(party["satisfaction"]) >= int(Catalog.econ("satisfaction_leave")) and not bool(party["raid"]):
-			outcome = "happy"
-			flee_kind = ""
-			_emit(events, party, pos, "exit", 0.4, "%s leaves satisfied." % _who(party), 0)
-			break
-		if int(party["fear"]) > int(party["courage"]) and not bool(party["raid"]):
-			outcome = "fled"
-			flee_kind = "fear"
-			var gained := _panic_cast(party, events, pos, siphon, rng)
-			mana += gained
-			var where := _place_name(floors, pos)
-			_emit(events, party, pos, "exit", 0.45, "%s fled the %s, +%d mana." % [_who(party), where, gained], gained)
-			break
+	var boss_tier := int(mods.get("boss_tier", 1))
+	if int(visit["steps"]) >= 42 or bool(visit["core_destroyed"]):
+		_close_visit(visit)
+		return
+	if _living(party).is_empty():
+		visit["outcome"] = "dead"
+		visit["flee_kind"] = ""
+		_close_visit(visit)
+		return
+	if int(party["satisfaction"]) >= int(Catalog.econ("satisfaction_leave")) and not bool(party["raid"]):
+		visit["outcome"] = "happy"
+		visit["flee_kind"] = ""
+		_emit(events, party, pos, "exit", 0.4, "%s leaves satisfied." % _who(party), 0)
+		_close_visit(visit)
+		return
+	if int(party["fear"]) > int(party["courage"]) and not bool(party["raid"]):
+		visit["outcome"] = "fled"
+		visit["flee_kind"] = "fear"
+		var gained := _panic_cast(party, events, pos, siphon, rng)
+		visit["mana"] = int(visit["mana"]) + gained
+		_emit(events, party, pos, "exit", 0.45, "%s fled the %s, +%d mana." % [_who(party), _place_name(floors, pos), gained], gained)
+		_close_visit(visit)
+		return
+	var path: Array = visit["path"]
+	var path_i := int(visit["path_i"])
+	if path.is_empty() or path_i >= path.size():
+		var explored: Dictionary = visit["explored"]
+		var cleared: Dictionary = visit["cleared"]
+		var known_deadly: Dictionary = visit["known_deadly"]
 		var goal := _choose_goal(floors, party, pos, explored, cleared, known_deadly, boss_tier)
 		if goal.x < 0:
-			outcome = "fled"
-			flee_kind = "bored"
+			visit["outcome"] = "fled"
+			visit["flee_kind"] = "bored"
 			_emit(events, party, pos, "exit", 0.4, "%s leaves. The dungeon wasn't worth it." % _who(party), 0)
-			break
-		var weight := _weight_fn(floors, known_deadly, cleared)
-		var path: Array = Pathing.find_path(floors, pos, goal, weight)
-		if path.is_empty():
-			outcome = "fled"
-			flee_kind = "bored"
-			break
-		var stop := false
-		for index in range(1, path.size()):
-			var step: Vector3i = path[index]
-			pos = step
-			explored[_id(pos)] = true
-			_emit(events, party, pos, "move", 0.28, "", 0)
-			var cell := Pathing.cell_of(floors, pos.x, pos.y, pos.z)
-			var kind := str(cell.get("kind", ""))
-			var content := str(cell.get("content", ""))
-			if kind == "hallway" and content != "":
-				_grant_visit_xp(party, int(Catalog.econ("visit_xp_trap")))
-				var trap_result := _resolve_trap(floors, party, pos, content, rng, siphon, gentle, known_deadly)
-				mana += int(trap_result["mana"])
-				xp += int(trap_result["xp"])
-				danger += int(trap_result["danger"])
-				kills += int(trap_result["kills"])
-				events.append_array(trap_result["events"])
-				if _living(party).is_empty():
-					outcome = "dead"
-					stop = true
-					break
-				if int(party["fear"]) > int(party["courage"]) and not bool(party["raid"]):
-					outcome = "fled"
-					flee_kind = "fear"
-					var gained2 := _panic_cast(party, events, pos, siphon, rng)
-					mana += gained2
-					_emit(events, party, pos, "exit", 0.45, "%s fled the %s, +%d mana." % [_who(party), _content_hall(content), gained2], gained2)
-					stop = true
-					break
-			elif kind == "room" and content != "" and not cleared.has(_id(pos)):
-				var fight := _resolve_fight(party, pos, content, int(cell.get("count", 1)), rng, siphon, gentle, false, int(cell.get("stars", 0)))
-				mana += int(fight["mana"])
-				xp += int(fight["xp"])
-				danger += int(fight["danger"])
-				kills += int(fight["kills"])
-				events.append_array(fight["events"])
-				if int(fight.get("growth_xp", 0)) > 0:
-					growth.append({"floor": pos.x, "col": pos.y, "row": pos.z, "xp": int(fight["growth_xp"])})
-				if bool(fight["win"]):
-					_note_absorb(party, Economy.absorb_key(content))
-					cleared[_id(pos)] = true
-					var design := Catalog.design(content)
-					party["satisfaction"] = int(party["satisfaction"]) + int(design.get("sat", 10)) + int(design.get("loot", 6))
-					_grant_visit_xp(party, int(Catalog.econ("visit_xp_clear")))
-					_emit(events, party, pos, "loot", 0.35, "The party cleared the %s room." % design.get("name", "monster"), 0)
-				if _living(party).is_empty():
-					outcome = "dead"
-					stop = true
-					break
-				if bool(fight["fled"]):
-					outcome = "fled"
-					flee_kind = "fear"
-					_emit(events, party, pos, "exit", 0.4, "%s retreats from the %s room." % [_who(party), Catalog.design(content).get("name", "monster")], 0)
-					stop = true
-					break
-			elif kind == "boss":
-				saw_boss = true
-				var promoted: Dictionary = mods.get("promoted", {})
-				var stats := Economy.boss_stats(boss_tier, promoted)
-				var base := Catalog.design(str(stats["id"]))
-				var bonus_hp := int(stats["hp"]) - int(base.get("hp", 0))
-				var bonus_dmg := int(stats["dmg"]) - int(base.get("dmg", 0))
-				var boss := _resolve_fight(party, pos, str(stats["id"]), 1, rng, siphon, gentle, true, 0, bonus_hp, bonus_dmg, str(stats["title"]))
-				mana += int(boss["mana"])
-				xp += int(boss["xp"])
-				danger += int(boss["danger"])
-				kills += int(boss["kills"])
-				events.append_array(boss["events"])
-				_grant_visit_xp(party, int(Catalog.econ("visit_xp_boss")))
-				if bool(boss["win"]) and not _living(party).is_empty():
-					var assault := _assault_core(party, pos, core_hp, rng, siphon, gentle)
-					mana += int(assault["mana"])
-					xp += int(assault["xp"])
-					danger += int(assault["danger"])
-					kills += int(assault["kills"])
-					core_hp = int(assault["core_hp"])
-					events.append_array(assault["events"])
-					if core_hp <= 0:
-						core_destroyed = true
-						outcome = "dead"
-						_emit(events, party, pos, "exit", 0.5, "The core is destroyed.", 0)
-					elif _living(party).is_empty():
-						outcome = "dead"
-					else:
-						outcome = "happy"
-						rep += int(Catalog.econ("boss_win_rep"))
-						_emit(events, party, pos, "exit", 0.45, "%s strikes the core and withdraws." % _who(party), 0)
-				else:
-					repelled = true
-					xp += int(Catalog.econ("boss_repel_xp"))
-					rep += int(Catalog.econ("boss_repel_rep"))
-					if _living(party).is_empty():
-						outcome = "dead"
-					else:
-						outcome = "fled"
-						flee_kind = "fear"
-						_emit(events, party, pos, "exit", 0.5, "%s repels %s, +%d core XP." % [str(stats["title"]), _who(party), int(Catalog.econ("boss_repel_xp"))], 0)
-				stop = true
-				break
-		if stop:
-			break
+			_close_visit(visit)
+			return
+		path = Pathing.find_path(floors, pos, goal, _weight_fn(floors, known_deadly, cleared))
+		visit["path"] = path
+		visit["path_i"] = 1
+		if path.size() < 2:
+			visit["outcome"] = "fled"
+			visit["flee_kind"] = "bored"
+			_close_visit(visit)
+			return
+		path_i = 1
+	var step: Vector3i = path[path_i]
+	visit["path_i"] = path_i + 1
+	var node := Pathing.anchor_of(floors, step.x, step.y, step.z)
+	visit["pos"] = node
+	visit["steps"] = int(visit["steps"]) + 1
+	pos = node
+	var explored_now: Dictionary = visit["explored"]
+	explored_now[_id(pos)] = true
+	_emit(events, party, pos, "move", 0.28, "", 0)
+	var cell := Pathing.cell_of(floors, pos.x, pos.y, pos.z)
+	var kind := str(cell.get("kind", ""))
+	var content := Economy.live_content(cell)
+	var cleared_now: Dictionary = visit["cleared"]
+	visit["wait"] = float(Catalog.econ("party_step"))
+	if kind == "hallway" and content != "":
+		_grant_visit_xp(party, int(Catalog.econ("visit_xp_trap")))
+		var trap_result := _resolve_trap(floors, party, pos, content, rng, siphon, gentle, visit["known_deadly"], float(mods.get("clock", 0.0)))
+		visit["mana"] = int(visit["mana"]) + int(trap_result["mana"])
+		visit["xp"] = int(visit["xp"]) + int(trap_result["xp"])
+		visit["danger"] = int(visit["danger"]) + int(trap_result["danger"])
+		visit["kills"] = int(visit["kills"]) + int(trap_result["kills"])
+		visit["dodges"] = int(visit["dodges"]) + int(trap_result["dodges"])
+		visit["disarms"] = int(visit["disarms"]) + int(trap_result["disarms"])
+		visit["traps"] = int(visit["traps"]) + int(trap_result.get("triggered", 0))
+		events.append_array(trap_result["events"])
+		_collect_drops(visit, party, pos, events)
+		if _living(party).is_empty():
+			visit["outcome"] = "dead"
+			visit["flee_kind"] = ""
+			_close_visit(visit)
+		elif int(party["fear"]) > int(party["courage"]) and not bool(party["raid"]):
+			visit["outcome"] = "fled"
+			visit["flee_kind"] = "fear"
+			var gained2 := _panic_cast(party, events, pos, siphon, rng)
+			visit["mana"] = int(visit["mana"]) + gained2
+			_emit(events, party, pos, "exit", 0.45, "%s fled the %s, +%d mana." % [_who(party), _content_hall(content), gained2], gained2)
+			_close_visit(visit)
+	elif kind == "room" and content != "" and not cleared_now.has(_id(pos)):
+		visit["wait"] = 1.1
+		var fight := _resolve_fight(party, pos, content, int(cell.get("count", 1)), rng, siphon, gentle, false, int(cell.get("stars", 0)), int(cell.get("bonus_hp", 0)), int(cell.get("bonus_dmg", 0)))
+		visit["mana"] = int(visit["mana"]) + int(fight["mana"])
+		visit["xp"] = int(visit["xp"]) + int(fight["xp"])
+		visit["danger"] = int(visit["danger"]) + int(fight["danger"])
+		visit["kills"] = int(visit["kills"]) + int(fight["kills"])
+		events.append_array(fight["events"])
+		if int(fight.get("growth_xp", 0)) > 0:
+			var growth: Array = visit["growth"]
+			growth.append({"floor": pos.x, "col": pos.y, "row": pos.z, "xp": int(fight["growth_xp"])})
+		_collect_drops(visit, party, pos, events)
+		if bool(fight["win"]):
+			_note_absorb(party, Economy.absorb_key(content))
+			cleared_now[_id(pos)] = true
+			var design := Catalog.design(content)
+			party["satisfaction"] = int(party["satisfaction"]) + int(design.get("sat", 10)) + int(design.get("loot", 6))
+			_grant_visit_xp(party, int(Catalog.econ("visit_xp_clear")))
+			_emit(events, party, pos, "loot", 0.35, "The party cleared the %s room." % design.get("name", "monster"), 0)
+		if _living(party).is_empty():
+			visit["outcome"] = "dead"
+			visit["flee_kind"] = ""
+			_close_visit(visit)
+		elif bool(fight["fled"]):
+			visit["outcome"] = "fled"
+			visit["flee_kind"] = "fear"
+			_emit(events, party, pos, "exit", 0.4, "%s retreats from the %s room." % [_who(party), Catalog.design(content).get("name", "monster")], 0)
+			_close_visit(visit)
+	elif kind == "boss":
+		visit["wait"] = 1.2
+		visit["saw_boss"] = true
+		var promoted: Dictionary = mods.get("promoted", {})
+		var stats := Economy.boss_stats(boss_tier, promoted)
+		var base := Catalog.design(str(stats["id"]))
+		var bonus_hp := int(stats["hp"]) - int(base.get("hp", 0))
+		var bonus_dmg := int(stats["dmg"]) - int(base.get("dmg", 0))
+		var boss := _resolve_fight(party, pos, str(stats["id"]), 1, rng, siphon, gentle, true, 0, bonus_hp, bonus_dmg, str(stats["title"]))
+		visit["mana"] = int(visit["mana"]) + int(boss["mana"])
+		visit["xp"] = int(visit["xp"]) + int(boss["xp"])
+		visit["danger"] = int(visit["danger"]) + int(boss["danger"])
+		visit["kills"] = int(visit["kills"]) + int(boss["kills"])
+		events.append_array(boss["events"])
+		_collect_drops(visit, party, pos, events)
+		_grant_visit_xp(party, int(Catalog.econ("visit_xp_boss")))
+		if bool(boss["win"]) and not _living(party).is_empty():
+			visit["chest_claimed"] = true
+			var assault := _assault_core(party, pos, int(visit["core_hp"]), rng, siphon, gentle)
+			visit["mana"] = int(visit["mana"]) + int(assault["mana"])
+			visit["xp"] = int(visit["xp"]) + int(assault["xp"])
+			visit["danger"] = int(visit["danger"]) + int(assault["danger"])
+			visit["kills"] = int(visit["kills"]) + int(assault["kills"])
+			visit["core_hp"] = int(assault["core_hp"])
+			events.append_array(assault["events"])
+			_collect_drops(visit, party, pos, events)
+			if int(visit["core_hp"]) <= 0:
+				visit["core_destroyed"] = true
+				visit["outcome"] = "dead"
+				visit["flee_kind"] = ""
+				_emit(events, party, pos, "exit", 0.5, "The core is destroyed.", 0)
+			elif _living(party).is_empty():
+				visit["outcome"] = "dead"
+				visit["flee_kind"] = ""
+			else:
+				visit["outcome"] = "happy"
+				visit["flee_kind"] = ""
+				visit["rep"] = int(visit["rep"]) + int(Catalog.econ("boss_win_rep"))
+				_emit(events, party, pos, "exit", 0.45, "%s strikes the core and withdraws." % _who(party), 0)
+		else:
+			visit["repelled"] = true
+			visit["xp"] = int(visit["xp"]) + int(Catalog.econ("boss_repel_xp"))
+			visit["rep"] = int(visit["rep"]) + int(Catalog.econ("boss_repel_rep"))
+			if _living(party).is_empty():
+				visit["outcome"] = "dead"
+				visit["flee_kind"] = ""
+			else:
+				visit["outcome"] = "fled"
+				visit["flee_kind"] = "fear"
+				_emit(events, party, pos, "exit", 0.5, "%s repels %s, +%d core XP." % [str(stats["title"]), _who(party), int(Catalog.econ("boss_repel_xp"))], 0)
+		_close_visit(visit)
 
+
+static func _close_visit(visit: Dictionary) -> void:
+	if bool(visit.get("done", false)):
+		return
+	var party: Dictionary = visit["party"]
+	var outcome := str(visit.get("outcome", "fled"))
+	var flee_kind := str(visit.get("flee_kind", "bored"))
+	var rep := int(visit.get("rep", 0))
+	var danger := int(visit.get("danger", 0))
+	var xp := int(visit.get("xp", 0))
+	var mana := int(visit.get("mana", 0))
 	if outcome == "happy":
 		rep += int(Catalog.econ("happy_rep"))
 	elif outcome == "fled":
@@ -169,31 +241,47 @@ static func simulate(floors: Array, party_in: Dictionary, rng: RandomNumberGener
 		else:
 			rep += int(Catalog.econ("flee_bored_rep"))
 	xp += Economy.xp_from_mana(mana)
-	var veteran := str(party.get("band", "")) == "veteran" or bool(party.get("raid", false))
+	visit["rep"] = rep
+	visit["danger"] = danger
+	visit["xp"] = xp
 	var absorbed: Dictionary = party.get("_absorbed", {}).duplicate()
 	party.erase("_absorbed")
 	_sync_mood(party)
+	visit["absorbed"] = absorbed
+	visit["done"] = true
+	visit["wait"] = 0.0
+
+
+static func _pack_visit(visit: Dictionary) -> Dictionary:
+	var party: Dictionary = visit["party"]
+	var core_hp := int(visit.get("core_hp", 0))
+	var veteran := str(party.get("band", "")) == "veteran" or bool(party.get("raid", false))
 	return {
-		"events": events,
-		"outcome": outcome,
-		"mana": mana,
-		"xp": xp,
-		"rep": rep,
-		"danger": danger,
-		"kills": kills,
+		"events": visit.get("events", []),
+		"outcome": str(visit.get("outcome", "fled")),
+		"mana": int(visit.get("mana", 0)),
+		"xp": int(visit.get("xp", 0)),
+		"rep": int(visit.get("rep", 0)),
+		"danger": int(visit.get("danger", 0)),
+		"kills": int(visit.get("kills", 0)),
+		"dodges": int(visit.get("dodges", 0)),
+		"disarms": int(visit.get("disarms", 0)),
 		"core_hp": core_hp,
-		"core_destroyed": core_destroyed,
-		"happy": outcome == "happy",
-		"veteran_survived": veteran and core_hp > 0 and not core_destroyed,
+		"core_destroyed": bool(visit.get("core_destroyed", false)),
+		"happy": str(visit.get("outcome", "")) == "happy",
+		"veteran_survived": veteran and core_hp > 0 and not bool(visit.get("core_destroyed", false)),
 		"label": str(party.get("label", "A party")),
 		"band": str(party.get("band", "novice")),
 		"raid": bool(party.get("raid", false)),
-		"repelled": repelled,
-		"saw_boss": saw_boss,
+		"repelled": bool(visit.get("repelled", false)),
+		"saw_boss": bool(visit.get("saw_boss", false)),
 		"visit_xp": int(party.get("visit_xp", 0)),
 		"sheet": Economy.party_sheet(party),
-		"absorbed": absorbed,
-		"growth": growth,
+		"absorbed": visit.get("absorbed", {}),
+		"growth": visit.get("growth", []),
+		"drops": visit.get("drops", []),
+		"traps": int(visit.get("traps", 0)),
+		"chest_claimed": bool(visit.get("chest_claimed", false)),
 	}
 
 
@@ -274,34 +362,59 @@ static func _weight_fn(floors: Array, known_deadly: Dictionary, cleared: Diction
 		return cost
 
 
-static func _resolve_trap(floors: Array, party: Dictionary, pos: Vector3i, content: String, rng: RandomNumberGenerator, siphon: int, gentle: int, known_deadly: Dictionary) -> Dictionary:
+static func _resolve_trap(floors: Array, party: Dictionary, pos: Vector3i, content: String, rng: RandomNumberGenerator, siphon: int, gentle: int, known_deadly: Dictionary, clock: float = 0.0) -> Dictionary:
 	var events: Array = []
 	var mana := 0
 	var xp := 0
 	var danger := 0
 	var kills := 0
+	var dodges := 0
+	var disarms := 0
 	var design := Catalog.design(content)
-	var rogue: Dictionary = _first(party, "rogue")
-	if not rogue.is_empty() and not bool(design.get("glyph", false)) and rng.randi_range(1, 100) <= 55:
+	var cell := Pathing.cell_of(floors, pos.x, pos.y, pos.z)
+	var aura := Economy.party_aura(party)
+	var avoid := int(aura.get("trap_avoid", 0))
+	var disarm := int(aura.get("trap_disarm", 0))
+	if float(cell.get("disarmed_until", 0.0)) > clock:
+		party["satisfaction"] = int(party["satisfaction"]) + 2
+		disarms += 1
+		_emit(events, party, pos, "trap", 0.4, "The disarmed %s clicks, harmless." % design.get("name", "trap"), 0, -1, "Disarmed")
+		return {"events": events, "mana": 0, "xp": 0, "danger": 0, "kills": 0, "dodges": 0, "disarms": disarms, "triggered": 0}
+	if disarm > 0 and rng.randi_range(1, 100) <= disarm:
+		cell["disarmed_until"] = clock + float(Catalog.econ("disarm_seconds"))
 		party["satisfaction"] = int(party["satisfaction"]) + 4
-		_emit(events, party, pos, "trap", 0.4, "%s the rogue disarmed a %s." % [rogue["name"], design.get("name", "trap")], 0)
-		return {"events": events, "mana": 0, "xp": 0, "danger": 0, "kills": 0}
+		disarms += 1
+		_emit(events, party, pos, "trap", 0.45, "A rogue's aura disarms the %s. It clicks, harmless." % design.get("name", "trap"), 0, -1, "Disarmed")
+		return {"events": events, "mana": 0, "xp": 0, "danger": 0, "kills": 0, "dodges": 0, "disarms": disarms, "triggered": 0}
+	var triggered := 0
 	if bool(design.get("glyph", false)):
+		var pulled := false
 		for member in _living(party):
+			if avoid > 0 and rng.randi_range(1, 100) <= avoid:
+				dodges += 1
+				_emit(events, party, pos, "trap", 0.3, "%s the %s slips the glyph." % [member["name"], member["cls"]], 0, -1, "Dodged")
+				continue
 			var forced := str(member["cls"]) != "warrior" or rng.randi_range(1, 100) <= 25
 			if not forced or (int(member["mp"]) <= 0 and str(member["cls"]) != "mage"):
 				continue
 			var leak := Economy.glyph_leak(str(member["band"]), siphon)
 			member["mp"] = maxi(0, int(member["mp"]) - 8)
 			mana += leak
+			pulled = true
 			_emit(events, party, pos, "cast", 0.32, "%s the %s is pulled into a glyph, +%d mana." % [member["name"], member["cls"], leak], leak)
-		party["fear"] = int(party["fear"]) + int(design.get("fear", 3))
+		if pulled:
+			party["fear"] = int(party["fear"]) + int(design.get("fear", 3))
 		party["satisfaction"] = int(party["satisfaction"]) + 4
-		return {"events": events, "mana": mana, "xp": 0, "danger": 0, "kills": 0}
+		return {"events": events, "mana": mana, "xp": 0, "danger": 0, "kills": 0, "dodges": dodges, "disarms": 0, "triggered": 1 if pulled else 0}
 	if bool(design.get("lethal", false)):
-		known_deadly[_id(pos)] = true
 		var target: Dictionary = _random_living(party, rng)
-		if not target.is_empty():
+		if not target.is_empty() and avoid > 0 and rng.randi_range(1, 100) <= avoid:
+			dodges += 1
+			party["satisfaction"] = int(party["satisfaction"]) + 2
+			_emit(events, party, pos, "trap", 0.4, "%s the %s dodges the %s." % [target["name"], target["cls"], design.get("name", "trap")], 0, -1, "Dodged")
+		elif not target.is_empty():
+			known_deadly[_id(pos)] = true
+			triggered = 1
 			target["hp"] = int(target["hp"]) - int(design.get("damage", 10))
 			party["fear"] = int(party["fear"]) + int(design.get("fear", 10))
 			if int(target["hp"]) <= 0:
@@ -316,10 +429,16 @@ static func _resolve_trap(floors: Array, party: Dictionary, pos: Vector3i, conte
 				party["satisfaction"] = int(party["satisfaction"]) + 2
 				_emit(events, party, pos, "trap", 0.4, "%s the %s is caught by the %s." % [target["name"], target["cls"], design.get("name", "trap")], 0)
 	else:
-		party["fear"] = int(party["fear"]) + int(design.get("fear", 6))
-		party["satisfaction"] = int(party["satisfaction"]) + 4
-		_emit(events, party, pos, "trap", 0.45, "A %s slows %s." % [design.get("name", "Net"), _who(party)], 0)
-	return {"events": events, "mana": mana, "xp": xp, "danger": danger, "kills": kills}
+		if avoid > 0 and rng.randi_range(1, 100) <= avoid:
+			dodges += 1
+			party["satisfaction"] = int(party["satisfaction"]) + 2
+			_emit(events, party, pos, "trap", 0.4, "%s dodges the %s." % [_who(party), design.get("name", "trap")], 0, -1, "Dodged")
+		else:
+			triggered = 1
+			party["fear"] = int(party["fear"]) + int(design.get("fear", 6))
+			party["satisfaction"] = int(party["satisfaction"]) + 4
+			_emit(events, party, pos, "trap", 0.45, "A %s slows %s." % [design.get("name", "Net"), _who(party)], 0)
+	return {"events": events, "mana": mana, "xp": xp, "danger": danger, "kills": kills, "dodges": dodges, "disarms": disarms, "triggered": triggered}
 
 
 static func _resolve_fight(party: Dictionary, pos: Vector3i, design_id: String, count: int, rng: RandomNumberGenerator, siphon: int, gentle: int, boss: bool, stars: int = 0, bonus_hp: int = 0, bonus_dmg: int = 0, title_override: String = "") -> Dictionary:
@@ -565,7 +684,27 @@ static func _sync_mood(party: Dictionary) -> void:
 		person["fear"] = int(party.get("fear", 0))
 
 
-static func _emit(events: Array, party: Dictionary, pos: Vector3i, type: String, pause: float, text: String, mana: int, core_hp: int = -1) -> void:
+static func _collect_drops(visit: Dictionary, party: Dictionary, pos: Vector3i, events: Array) -> void:
+	var seen: Dictionary = visit.get("_dropped", {})
+	var drops: Array = visit.get("drops", [])
+	for member in party.get("members", []):
+		var person: Dictionary = member
+		if int(person.get("hp", 0)) > 0:
+			continue
+		var key := "%s|%s" % [str(person.get("name", "")), str(person.get("cls", ""))]
+		if seen.has(key):
+			continue
+		seen[key] = true
+		var item := Gear.drop_for(str(person.get("cls", "")), str(person.get("band", "novice")))
+		if item.is_empty():
+			continue
+		drops.append(item)
+		_emit(events, party, pos, "loot", 0.45, "%s drops %s." % [str(person.get("name", "Someone")), str(item.get("name", "gear"))], 0, -1, str(item.get("name", "Loot")), true)
+	visit["_dropped"] = seen
+	visit["drops"] = drops
+
+
+static func _emit(events: Array, party: Dictionary, pos: Vector3i, type: String, pause: float, text: String, mana: int, core_hp: int = -1, banner: String = "", sparkle: bool = false) -> void:
 	_sync_mood(party)
 	var event := {
 		"type": type,
@@ -580,4 +719,8 @@ static func _emit(events: Array, party: Dictionary, pos: Vector3i, type: String,
 	}
 	if core_hp >= 0:
 		event["core_hp"] = core_hp
+	if banner != "":
+		event["banner"] = banner
+	if sparkle:
+		event["sparkle"] = true
 	events.append(event)

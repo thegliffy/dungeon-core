@@ -29,6 +29,56 @@ var tips_enabled: bool = true
 var rival: Dictionary = {}
 var rival_gap: int = 12
 var promoted: Dictionary = {}
+var clock: float = 0.0
+var speed: float = 1.0
+var paused: bool = false
+var next_party_at: float = 42.0
+var next_tick_at: float = 60.0
+var visitors_this_tick: int = 0
+var mana_this_tick: int = 0
+var xp_this_tick: int = 0
+var rep_this_tick: int = 0
+var danger_this_tick: int = 0
+var kills_this_tick: int = 0
+var dodges_this_tick: int = 0
+var disarms_this_tick: int = 0
+var happy_this_tick: int = 0
+var fled_this_tick: int = 0
+var dead_this_tick: int = 0
+var parties_since_recap: int = 0
+var ticks_since_recap: int = 0
+var raid_this_tick: bool = false
+var tick_parties: Array = []
+var active: Array = []
+var last_event: String = ""
+var banner_text: String = ""
+var banner_life: float = 0.0
+var banner_at: Vector3i = Vector3i(-1, -1, -1)
+var recap_text: String = ""
+var recap_life: float = 0.0
+var mote_line: String = ""
+var mote_tip_at: float = 25.0
+var challenge_earned: int = 0
+var parties_seen: int = 0
+var parties_killed: int = 0
+var parties_escaped: int = 0
+var bosses_cleared: int = 0
+var kills_by_class: Dictionary = {}
+var traps_triggered: int = 0
+var traps_dodged: int = 0
+var traps_disarmed: int = 0
+var rooms_built: int = 0
+var big_rooms_built: int = 0
+var chests_given: int = 0
+var best_party_mana: int = 0
+var treasury: Array = []
+var chest_items: Array = []
+var chest_gold: int = 0
+var chest_renown: int = 0
+var drops_this_tick: int = 0
+var chest_note: String = ""
+var sparkle_life: float = 0.0
+var loot_popup: Dictionary = {}
 var floors: Array = []
 var seed_value: int = 1
 var rng_state: int = 0
@@ -78,17 +128,67 @@ func new_run(run_seed: int) -> void:
 	promoted = {}
 	floors = [_floor_one()]
 	seed_value = run_seed
-	phase = "build"
+	phase = "live"
 	fail_reason = ""
 	v0_complete = false
 	pending_rank = ""
 	pending_offers = []
 	spent_today = 0
 	night = {}
+	clock = 0.0
+	speed = 1.0
+	paused = false
+	visitors_this_tick = 0
+	mana_this_tick = 0
+	xp_this_tick = 0
+	rep_this_tick = 0
+	danger_this_tick = 0
+	kills_this_tick = 0
+	dodges_this_tick = 0
+	disarms_this_tick = 0
+	happy_this_tick = 0
+	fled_this_tick = 0
+	dead_this_tick = 0
+	parties_since_recap = 0
+	ticks_since_recap = 0
+	raid_this_tick = false
+	tick_parties = []
+	active = []
+	last_event = ""
+	banner_text = ""
+	banner_life = 0.0
+	banner_at = Vector3i(-1, -1, -1)
+	recap_text = ""
+	recap_life = 0.0
+	mote_line = ""
+	challenge_earned = 0
+	parties_seen = 0
+	parties_killed = 0
+	parties_escaped = 0
+	bosses_cleared = 0
+	kills_by_class = {}
+	traps_triggered = 0
+	traps_dodged = 0
+	traps_disarmed = 0
+	rooms_built = 0
+	big_rooms_built = 0
+	chests_given = 0
+	best_party_mana = 0
+	treasury = []
+	chest_items = []
+	chest_gold = 0
+	chest_renown = 0
+	drops_this_tick = 0
+	chest_note = ""
+	sparkle_life = 0.0
+	loot_popup = {}
 	rng.seed = run_seed
 	rng_state = rng.state
 	guild_grade = Economy.grade_for_score(Economy.guild_score(danger, interest))
 	forecast = _make_forecast()
+	next_party_at = Economy.party_interval(interest, village_days, false)
+	next_tick_at = float(Catalog.econ("tick_seconds"))
+	mote_tip_at = float(Catalog.econ("mote_tip_seconds"))
 	_sync_rng()
 
 
@@ -112,23 +212,64 @@ func place_tile(floor: int, col: int, row: int, design_id: String) -> Dictionary
 		return _no("That is not a tile.")
 	if not owned.has(design_id):
 		return _no("You don't own that design.")
-	if not _in_bounds(floor, col, row):
-		return _no("That cell is outside the floor.")
-	if not Pathing.cell_of(floors, floor, col, row).is_empty():
-		return _no("That cell is occupied.")
-	if not Pathing.adjacent_to_network(floors, floor, col, row):
-		return _no("Tiles must touch the entrance network.")
+	var span := maxi(1, int(design.get("span", 1)))
+	if span >= 2:
+		var problem := Pathing.footprint_problem(floors, floor, col, row, span)
+		if problem != "":
+			return _no(problem)
+	else:
+		if not _in_bounds(floor, col, row):
+			return _no("That cell is outside the floor.")
+		if not Pathing.cell_of(floors, floor, col, row).is_empty():
+			return _no("That cell is occupied.")
+		if not Pathing.adjacent_to_network(floors, floor, col, row):
+			return _no("Tiles must touch the entrance network.")
 	var cost := int(design.get("placement_cost", 0))
 	if mana < cost:
 		return _no("Not enough mana.")
 	mana -= cost
 	spent_today += cost
-	floors[floor]["cells"][Pathing.key(col, row)] = {"kind": str(design.get("tile", "hallway"))}
+	var seconds := Economy.build_seconds(design)
+	var kind := str(design.get("tile", "hallway"))
+	if span >= 2:
+		_write_block(floor, col, row, span, kind, design_id, seconds, {})
+		big_rooms_built += 1
+	else:
+		floors[floor]["cells"][Pathing.key(col, row)] = {
+			"kind": kind,
+			"design": design_id,
+			"build": seconds,
+			"build_total": seconds,
+		}
+		if kind == "room":
+			rooms_built += 1
 	_sync_rng()
 	return {"ok": true}
 
 
+func can_place_tile(floor: int, col: int, row: int, design_id: String) -> bool:
+	var design := Catalog.design(design_id)
+	if design.is_empty() or not owned.has(design_id):
+		return false
+	var span := maxi(1, int(design.get("span", 1)))
+	if span >= 2:
+		if Pathing.footprint_problem(floors, floor, col, row, span) != "":
+			return false
+	else:
+		if not _in_bounds(floor, col, row):
+			return false
+		if not Pathing.cell_of(floors, floor, col, row).is_empty():
+			return false
+		if not Pathing.adjacent_to_network(floors, floor, col, row):
+			return false
+	return mana >= int(design.get("placement_cost", 0))
+
+
 func set_content(floor: int, col: int, row: int, design_id: String) -> Dictionary:
+	var node := Pathing.anchor_of(floors, floor, col, row)
+	floor = node.x
+	col = node.y
+	row = node.z
 	var cell := Pathing.cell_of(floors, floor, col, row)
 	if cell.is_empty():
 		return _no("Nothing is built there.")
@@ -161,8 +302,15 @@ func set_content(floor: int, col: int, row: int, design_id: String) -> Dictionar
 	var count := 1
 	if want == "monster":
 		count = rng.randi_range(int(design.get("count_min", 1)), int(design.get("count_max", 1)))
+		var room_design := Catalog.design(str(cell.get("design", "room")))
+		count += int(room_design.get("group_extra", 0))
+		cell["bonus_hp"] = int(room_design.get("bonus_hp", 0))
+		cell["bonus_dmg"] = int(room_design.get("bonus_dmg", 0))
 	cell["content"] = design_id
 	cell["count"] = count
+	var seconds := maxf(float(cell.get("build", 0.0)), Economy.build_seconds(design))
+	cell["build"] = seconds
+	cell["build_total"] = seconds
 	floors[floor]["cells"][Pathing.key(col, row)] = cell
 	_sync_rng()
 	return {"ok": true, "count": count}
@@ -188,6 +336,9 @@ func upgrade_content(floor: int, col: int, row: int) -> Dictionary:
 	mana -= cost
 	spent_today += cost
 	cell["content"] = nxt
+	var seconds := Economy.build_seconds(Catalog.design(nxt))
+	cell["build"] = seconds
+	cell["build_total"] = seconds
 	floors[floor]["cells"][Pathing.key(col, row)] = cell
 	progress_today = true
 	_sync_rng()
@@ -195,38 +346,68 @@ func upgrade_content(floor: int, col: int, row: int) -> Dictionary:
 
 
 func move_tile(floor: int, col: int, row: int, dest_col: int, dest_row: int) -> Dictionary:
+	var node := Pathing.anchor_of(floors, floor, col, row)
+	floor = node.x
+	col = node.y
+	row = node.z
 	var cell := Pathing.cell_of(floors, floor, col, row)
 	if cell.is_empty() or not _is_player_tile(str(cell.get("kind", ""))):
 		return _no("That tile cannot be moved.")
-	if not _in_bounds(floor, dest_col, dest_row):
-		return _no("That cell is outside the floor.")
-	if not Pathing.cell_of(floors, floor, dest_col, dest_row).is_empty():
-		return _no("The destination is occupied.")
-	if not Pathing.adjacent_to_network(floors, floor, dest_col, dest_row, Vector3i(floor, col, row)):
-		return _no("The destination must stay on the network.")
-	var tile_id := "hallway" if str(cell.get("kind", "")) == "hallway" else "room"
+	var span := maxi(1, int(cell.get("span", 1)))
+	if span >= 2:
+		var problem := Pathing.footprint_problem(floors, floor, dest_col, dest_row, span, Vector3i(floor, col, row))
+		if problem != "":
+			return _no(problem)
+	else:
+		if not _in_bounds(floor, dest_col, dest_row):
+			return _no("That cell is outside the floor.")
+		if not Pathing.cell_of(floors, floor, dest_col, dest_row).is_empty():
+			return _no("The destination is occupied.")
+		if not Pathing.adjacent_to_network(floors, floor, dest_col, dest_row, Vector3i(floor, col, row)):
+			return _no("The destination must stay on the network.")
+	var tile_id := str(cell.get("design", "hallway" if str(cell.get("kind", "")) == "hallway" else "room"))
 	var cost := Economy.move_cost(int(Catalog.design(tile_id).get("placement_cost", 0)))
 	if mana < cost:
 		return _no("Not enough mana.")
 	mana -= cost
 	spent_today += cost
-	floors[floor]["cells"].erase(Pathing.key(col, row))
-	floors[floor]["cells"][Pathing.key(dest_col, dest_row)] = cell
+	var extras := {}
+	for key in ["content", "count", "stars", "mxp", "bonus_hp", "bonus_dmg", "disarmed_until"]:
+		if cell.has(key):
+			extras[key] = cell[key]
+	var left := float(cell.get("build", 0.0))
+	var total := float(cell.get("build_total", 0.0))
+	_erase_block(floor, col, row, span)
+	if span >= 2:
+		_write_block(floor, dest_col, dest_row, span, str(cell.get("kind", "room")), tile_id, 0.0, extras)
+		if left > 0.0:
+			var moved := Pathing.cell_of(floors, floor, dest_col, dest_row)
+			moved["build"] = left
+			moved["build_total"] = total
+	else:
+		if left > 0.0:
+			cell["build"] = left
+			cell["build_total"] = total
+		floors[floor]["cells"][Pathing.key(dest_col, dest_row)] = cell
 	_sync_rng()
 	return {"ok": true, "cost": cost}
 
 
 func remove_tile(floor: int, col: int, row: int) -> Dictionary:
+	var node := Pathing.anchor_of(floors, floor, col, row)
+	floor = node.x
+	col = node.y
+	row = node.z
 	var cell := Pathing.cell_of(floors, floor, col, row)
 	if cell.is_empty() or not _is_player_tile(str(cell.get("kind", ""))):
 		return _no("That tile cannot be removed.")
-	var tile_id := "hallway" if str(cell.get("kind", "")) == "hallway" else "room"
+	var tile_id := str(cell.get("design", "hallway" if str(cell.get("kind", "")) == "hallway" else "room"))
 	var back := Economy.refund(int(Catalog.design(tile_id).get("placement_cost", 0)))
 	var content := str(cell.get("content", ""))
 	if content != "":
 		back += Economy.refund(int(Catalog.design(content).get("placement_cost", 0)))
 	mana += back
-	floors[floor]["cells"].erase(Pathing.key(col, row))
+	_erase_block(floor, col, row, maxi(1, int(cell.get("span", 1))))
 	_sync_rng()
 	return {"ok": true, "refund": back}
 
@@ -254,7 +435,7 @@ func buy_design(design_id: String) -> Dictionary:
 
 
 func can_open_gates() -> Dictionary:
-	if phase != "build":
+	if phase != "build" and phase != "live":
 		return {"ok": false, "reason": "The gates are not ready."}
 	if not Pathing.gates_open(floors):
 		return {"ok": false, "reason": "The gates stay shut until a path reaches the Boss Room."}
@@ -269,8 +450,8 @@ func open_gates() -> Dictionary:
 
 
 func rest_halls() -> Dictionary:
-	if phase != "build":
-		return _no("The day has already moved on.")
+	if phase != "build" and phase != "live":
+		return _no("The halls are not quiet enough to rest.")
 	if starvation_days <= 0:
 		return _no("The dungeon is not going quiet.")
 	starvation_days = 0
@@ -282,7 +463,7 @@ func rest_halls() -> Dictionary:
 
 
 func end_day_without_visitors() -> Dictionary:
-	if phase != "build":
+	if phase != "build" and phase != "live":
 		return _no("The day has already moved on.")
 	if Pathing.gates_open(floors):
 		return _no("A path is open. Open the gates.")
@@ -323,6 +504,7 @@ func _run_night(visitors: int) -> Dictionary:
 		kills += int(result["kills"])
 		night_kills += int(result["kills"])
 		_apply_spoils(result)
+		_record_visit(result, int(result["mana"]))
 		if str(result["outcome"]) == "fled":
 			fled_count += 1
 		events.append_array(result["events"])
@@ -399,7 +581,13 @@ func continue_from_summary() -> Dictionary:
 func _dawn() -> Dictionary:
 	day += 1
 	core_hp = core_hp_max
+	var rival_pay := resolve_challenge(maxi(mana_this_tick, int(night.get("mana_earned", 0))))
+	mana += rival_pay
+	mana_this_tick += rival_pay
 	_settle_interest()
+	var bump := mini(int(Catalog.econ("disarm_interest_cap")), disarms_this_tick * int(Catalog.econ("disarm_interest")))
+	if bump > 0:
+		interest = Economy.clamp_meter(interest + bump)
 	var upkeep := Economy.total_upkeep(floors, int(upgrades.get("lean_upkeep", 0)))
 	mana = maxi(0, mana - upkeep)
 	var visitors := int(night.get("visitors", 0))
@@ -422,6 +610,22 @@ func _dawn() -> Dictionary:
 	guild_grade = Economy.step_grade(guild_grade, target)
 	tick_rival()
 	spent_today = 0
+	ticks_since_recap += 1
+	_maybe_recap()
+	visitors_this_tick = 0
+	mana_this_tick = 0
+	xp_this_tick = 0
+	rep_this_tick = 0
+	danger_this_tick = 0
+	kills_this_tick = 0
+	dodges_this_tick = 0
+	disarms_this_tick = 0
+	happy_this_tick = 0
+	fled_this_tick = 0
+	dead_this_tick = 0
+	raid_this_tick = false
+	tick_parties = []
+	challenge_earned = 0
 	night = {}
 	return _offer_or_build()
 
@@ -434,10 +638,220 @@ func _offer_or_build() -> Dictionary:
 		phase = "rankup"
 		_sync_rng()
 		return {"ok": true, "phase": phase, "rank": pending_rank}
-	phase = "build"
+	phase = "live"
 	forecast = _make_forecast()
 	_sync_rng()
 	return {"ok": true, "phase": phase}
+
+
+func advance(dt: float) -> void:
+	if dt < 0.0:
+		dt = 0.0
+	if banner_life > 0.0:
+		banner_life = maxf(0.0, banner_life - dt)
+	if sparkle_life > 0.0:
+		sparkle_life = maxf(0.0, sparkle_life - dt)
+	if recap_life > 0.0:
+		recap_life = maxf(0.0, recap_life - dt)
+	if phase != "live" or paused or dt <= 0.0:
+		return
+	clock += dt
+	_tick_builds(dt)
+	_step_parties(dt)
+	var guard := 0
+	while clock >= next_tick_at and phase == "live" and guard < 3:
+		guard += 1
+		next_tick_at += float(Catalog.econ("tick_seconds"))
+		advance_tick()
+	if phase != "live":
+		return
+	_maybe_spawn()
+	if clock >= mote_tip_at and tips_enabled:
+		mote_line = Economy.companion_tip(floors, rival)
+		mote_tip_at = clock + float(Catalog.econ("mote_tip_seconds"))
+
+
+func advance_tick() -> Dictionary:
+	_pay_tick_bonus()
+	night["visitors"] = visitors_this_tick
+	night["mana_earned"] = mana_this_tick
+	night["xp_earned"] = xp_this_tick
+	night["danger_delta"] = danger_this_tick
+	night["kills"] = kills_this_tick
+	night["dodges"] = dodges_this_tick
+	night["disarms"] = disarms_this_tick
+	return _dawn()
+
+
+func complete_construction() -> void:
+	for floor in floors:
+		var cells: Dictionary = floor["cells"]
+		for id in cells.keys():
+			var cell: Dictionary = cells[id]
+			cell.erase("build")
+			cell.erase("build_total")
+
+
+func party_countdown() -> float:
+	if not Pathing.gates_open(floors):
+		return -1.0
+	return maxf(0.0, next_party_at - clock)
+
+
+func _pay_tick_bonus() -> void:
+	var difficulty := Economy.dungeon_difficulty(floors, boss_tier, str(promoted.get("design", "")))
+	var bonus := Economy.difficulty_bonus(difficulty)
+	var pay_m := Economy.scale_income(int(bonus["mana"]), interest)
+	var pay_x := Economy.scale_income(int(bonus["xp"]), interest)
+	mana += pay_m
+	core_xp += pay_x
+	danger = Economy.clamp_meter(danger + int(bonus["danger"]))
+	mana_this_tick += pay_m
+	xp_this_tick += pay_x
+	danger_this_tick += int(bonus["danger"])
+
+
+func _tick_builds(dt: float) -> void:
+	for floor in floors:
+		var cells: Dictionary = floor["cells"]
+		for id in cells.keys():
+			var cell: Dictionary = cells[id]
+			var left := float(cell.get("build", 0.0))
+			if left <= 0.0:
+				continue
+			left -= dt
+			if left <= 0.0:
+				cell.erase("build")
+				cell.erase("build_total")
+			else:
+				cell["build"] = left
+
+
+func _maybe_spawn() -> void:
+	if clock < next_party_at:
+		return
+	if not Pathing.gates_open(floors):
+		return
+	if active.size() >= int(Catalog.econ("max_live_parties")):
+		return
+	var draw := str(rival.get("kind", "")) == "draw" and int(rival.get("days", 0)) > 0
+	var stage := Economy.village_info(village_days)
+	var band_name := Economy.grade_mix(guild_grade)
+	var party: Dictionary
+	if guild_grade == "march" and not raid_this_tick:
+		party = PartyFactory.make_party(rng, "veteran", 4, true)
+		raid_this_tick = true
+	else:
+		var quality := int(stage.get("quality", 0))
+		if chest_renown > 0:
+			quality += 1
+			chest_renown -= 1
+		party = PartyFactory.make_arrival(rng, band_name, interest, int(stage.get("slots", 0)), quality, false)
+	tick_parties.append(party.duplicate(true))
+	var visit := VisitSim.begin_visit(floors, party, {
+		"core_hp": core_hp,
+		"boss_tier": boss_tier,
+		"siphon": int(upgrades.get("spell_mana", 0)),
+		"gentle": int(upgrades.get("gentle_kills", 0)),
+		"promoted": promoted.duplicate(true),
+		"clock": clock,
+	})
+	active.append(visit)
+	visitors_this_tick += 1
+	parties_since_recap += 1
+	next_party_at = clock + Economy.party_interval(interest, village_days, draw)
+	var entered: Array = visit["events"]
+	if not entered.is_empty():
+		last_event = str(entered[entered.size() - 1].get("text", last_event))
+	_maybe_recap()
+
+
+func _step_parties(dt: float) -> void:
+	var still: Array = []
+	for item in active:
+		var visit: Dictionary = item
+		var mods: Dictionary = visit["mods"]
+		mods["clock"] = clock
+		mods["core_hp"] = core_hp
+		visit["wait"] = float(visit.get("wait", 0.0)) - dt
+		if float(visit["wait"]) > 0.0 and not bool(visit.get("done", false)):
+			still.append(visit)
+			continue
+		var events: Array = visit["events"]
+		var before := events.size()
+		VisitSim.step_visit(floors, visit, rng)
+		for index in range(before, events.size()):
+			var ev: Dictionary = events[index]
+			var text := str(ev.get("text", ""))
+			if text != "":
+				last_event = text
+			var banner := str(ev.get("banner", ""))
+			if banner != "":
+				banner_text = banner
+				banner_life = 1.6
+				banner_at = Vector3i(int(ev.get("floor", 0)), int(ev.get("col", 0)), int(ev.get("row", 0)))
+				if bool(ev.get("sparkle", false)):
+					sparkle_life = 1.6
+		if bool(visit.get("done", false)):
+			_apply_visit(visit)
+		else:
+			still.append(visit)
+	active = still
+
+
+func _apply_visit(visit: Dictionary) -> void:
+	var packed := VisitSim._pack_visit(visit)
+	var pay_m := Economy.scale_income(int(packed["mana"]), interest)
+	var pay_x := Economy.scale_income(int(packed["xp"]), interest)
+	mana += pay_m
+	core_xp += pay_x
+	mana_this_tick += pay_m
+	xp_this_tick += pay_x
+	challenge_earned += pay_m
+	var rep_delta := int(packed["rep"])
+	var danger_delta := int(packed["danger"])
+	reputation = Economy.clamp_meter(reputation + rep_delta)
+	danger = Economy.clamp_meter(danger + danger_delta)
+	rep_this_tick += rep_delta
+	danger_this_tick += danger_delta
+	kills += int(packed["kills"])
+	kills_this_tick += int(packed["kills"])
+	dodges_this_tick += int(packed.get("dodges", 0))
+	disarms_this_tick += int(packed.get("disarms", 0))
+	var outcome := str(packed.get("outcome", ""))
+	if bool(packed.get("happy", false)):
+		happy_exits += 1
+		happy_this_tick += 1
+	elif outcome == "dead":
+		dead_this_tick += 1
+	else:
+		fled_count += 1
+		fled_this_tick += 1
+	if bool(packed.get("veteran_survived", false)):
+		veteran_survived = true
+	core_hp = maxi(0, int(packed.get("core_hp", core_hp)))
+	_apply_spoils(packed)
+	_record_visit(packed, pay_m)
+	if bool(packed.get("core_destroyed", false)) or core_hp <= 0:
+		core_hp = 0
+		fail_reason = "core"
+		phase = "fail"
+		active = []
+	_maybe_recap()
+
+
+func _maybe_recap() -> void:
+	var party_cut := int(Catalog.econ("mote_recap_parties"))
+	var tick_cut := int(Catalog.econ("mote_recap_ticks"))
+	if parties_since_recap < party_cut and ticks_since_recap < tick_cut:
+		return
+	if tips_enabled:
+		recap_text = Economy.companion_recap(mana_this_tick, xp_this_tick, happy_this_tick, fled_this_tick, dead_this_tick, kills_this_tick, danger_this_tick, danger, interest, guild_grade, dodges_this_tick, disarms_this_tick, drops_this_tick, chest_note)
+		recap_life = float(Catalog.econ("mote_recap_seconds"))
+		drops_this_tick = 0
+		chest_note = ""
+	parties_since_recap = 0
+	ticks_since_recap = 0
 
 
 func choose_upgrade(upgrade_id: String) -> Dictionary:
@@ -523,6 +937,22 @@ func to_dict() -> Dictionary:
 		"pending_offers": pending_offers.duplicate(),
 		"spent_today": spent_today,
 		"night": night.duplicate(true),
+		"parties_seen": parties_seen,
+		"parties_killed": parties_killed,
+		"parties_escaped": parties_escaped,
+		"bosses_cleared": bosses_cleared,
+		"kills_by_class": kills_by_class.duplicate(true),
+		"traps_triggered": traps_triggered,
+		"traps_dodged": traps_dodged,
+		"traps_disarmed": traps_disarmed,
+		"rooms_built": rooms_built,
+		"big_rooms_built": big_rooms_built,
+		"chests_given": chests_given,
+		"best_party_mana": best_party_mana,
+		"treasury": treasury.duplicate(true),
+		"chest_items": chest_items.duplicate(true),
+		"chest_gold": chest_gold,
+		"chest_renown": chest_renown,
 	}
 
 
@@ -560,19 +990,37 @@ func from_dict(data: Dictionary) -> void:
 	seed_value = int(data.get("seed_value", 1))
 	rng_state = int(str(data.get("rng_state", "0")))
 	forecast = data.get("forecast", []).duplicate(true)
-	phase = str(data.get("phase", "build"))
+	phase = str(data.get("phase", "live"))
+	if phase == "build" or phase == "summary" or phase == "visit":
+		phase = "live"
 	fail_reason = str(data.get("fail_reason", ""))
 	v0_complete = bool(data.get("v0_complete", false))
 	pending_rank = str(data.get("pending_rank", ""))
 	pending_offers = data.get("pending_offers", []).duplicate()
 	spent_today = int(data.get("spent_today", 0))
 	night = data.get("night", {}).duplicate(true)
+	parties_seen = int(data.get("parties_seen", 0))
+	parties_killed = int(data.get("parties_killed", 0))
+	parties_escaped = int(data.get("parties_escaped", 0))
+	bosses_cleared = int(data.get("bosses_cleared", 0))
+	kills_by_class = data.get("kills_by_class", {}).duplicate(true)
+	traps_triggered = int(data.get("traps_triggered", 0))
+	traps_dodged = int(data.get("traps_dodged", 0))
+	traps_disarmed = int(data.get("traps_disarmed", 0))
+	rooms_built = int(data.get("rooms_built", 0))
+	big_rooms_built = int(data.get("big_rooms_built", 0))
+	chests_given = int(data.get("chests_given", 0))
+	best_party_mana = int(data.get("best_party_mana", 0))
+	treasury = data.get("treasury", []).duplicate(true)
+	chest_items = data.get("chest_items", []).duplicate(true)
+	chest_gold = int(data.get("chest_gold", 0))
+	chest_renown = int(data.get("chest_renown", 0))
 	rng.seed = seed_value
 	rng.state = rng_state
 
 
 func _settle_interest() -> void:
-	var came: Array = forecast if int(night.get("visitors", 0)) > 0 else []
+	var came: Array = tick_parties if not tick_parties.is_empty() else (forecast if int(night.get("visitors", 0)) > 0 else [])
 	var delta := Economy.interest_delta(Economy.dungeon_difficulty(floors, boss_tier, str(promoted.get("design", ""))), came, days_since_progress, progress_today)
 	interest = Economy.clamp_meter(interest + delta)
 	if progress_today:
@@ -694,16 +1142,21 @@ func _add_floor_two() -> void:
 	if floors.size() >= 2:
 		return
 	var cells: Dictionary = floors[0]["cells"]
-	if cells.has("2,8"):
-		cells["2,8"] = {"kind": "stairs"}
-	cells.erase("2,9")
-	floors.append({
-		"cells": {
-			"2,0": {"kind": "landing"},
-			"2,8": {"kind": "boss"},
-			"2,9": {"kind": "core"},
-		}
-	})
+	var drop: Array = []
+	for id in cells.keys():
+		var cell: Dictionary = cells[id]
+		if str(cell.get("kind", "")) == "boss":
+			cell["kind"] = "stairs"
+			cells[id] = cell
+		elif str(cell.get("kind", "")) == "core":
+			drop.append(id)
+	for id in drop:
+		cells.erase(id)
+	var below := {}
+	below["2,0"] = {"kind": "landing"}
+	_stamp_block(below, "boss", Pathing.BOSS_COL, Pathing.BOSS_ROW, Pathing.BLOCK)
+	below[Pathing.key(Pathing.CORE_COL, Pathing.CORE_ROW)] = {"kind": "core"}
+	floors.append({"cells": below})
 
 
 func _dungeon_has_content() -> bool:
@@ -729,13 +1182,179 @@ func _clear_content(floor: int, col: int, row: int) -> Dictionary:
 
 
 func _floor_one() -> Dictionary:
-	return {
-		"cells": {
-			"2,0": {"kind": "entrance"},
-			"2,8": {"kind": "boss"},
-			"2,9": {"kind": "core"},
-		}
+	var cells := {"2,0": {"kind": "entrance"}}
+	_stamp_block(cells, "boss", Pathing.BOSS_COL, Pathing.BOSS_ROW, Pathing.BLOCK)
+	cells[Pathing.key(Pathing.CORE_COL, Pathing.CORE_ROW)] = {"kind": "core"}
+	return {"cells": cells}
+
+
+func _stamp_block(cells: Dictionary, kind: String, col: int, row: int, span: int) -> void:
+	for dc in span:
+		for dr in span:
+			cells[Pathing.key(col + dc, row + dr)] = {
+				"kind": kind,
+				"span": span,
+				"anchor_col": col,
+				"anchor_row": row,
+			}
+
+
+func _write_block(floor: int, col: int, row: int, span: int, kind: String, design_id: String, seconds: float, extras: Dictionary) -> void:
+	var cells: Dictionary = floors[floor]["cells"]
+	for dc in span:
+		for dr in span:
+			var body := {
+				"kind": kind,
+				"span": span,
+				"anchor_col": col,
+				"anchor_row": row,
+				"design": design_id,
+			}
+			if dc == 0 and dr == 0:
+				if seconds > 0.0:
+					body["build"] = seconds
+					body["build_total"] = seconds
+				for key in extras.keys():
+					body[key] = extras[key]
+			cells[Pathing.key(col + dc, row + dr)] = body
+
+
+func _erase_block(floor: int, col: int, row: int, span: int) -> void:
+	var cells: Dictionary = floors[floor]["cells"]
+	for dc in span:
+		for dr in span:
+			cells.erase(Pathing.key(col + dc, row + dr))
+
+
+func dungeon_lines() -> PackedStringArray:
+	var ev := RankRules.evaluate(view())
+	var lines: PackedStringArray = []
+	var nxt := str(ev.get("next", ""))
+	if nxt == "":
+		lines.append("Rank %s · XP %d · v0 complete" % [rank, core_xp])
+	else:
+		lines.append("Rank %s · XP %d/%d to %s" % [rank, core_xp, int(ev.get("xp_need", 0)), nxt])
+	lines.append("Mana %d · income %d / minute" % [mana, mana_per_day])
+	lines.append("Danger %d" % danger)
+	lines.append("Interest %d" % interest)
+	lines.append("Guild grade %s" % Economy.grade_name(guild_grade))
+	var stage := Economy.village_info(village_days)
+	lines.append("%s · %s · population %d" % [str(Catalog.econ("village_name")), str(stage.get("name", "Camp")), int(stage.get("pop", 0))])
+	lines.append("Parties %d · killed %d · escaped %d · bosses cleared %d" % [parties_seen, parties_killed, parties_escaped, bosses_cleared])
+	lines.append("Kills by class · warrior %d · mage %d · rogue %d" % [int(kills_by_class.get("warrior", 0)), int(kills_by_class.get("mage", 0)), int(kills_by_class.get("rogue", 0))])
+	lines.append("Traps triggered %d · dodged %d · disarmed %d" % [traps_triggered, traps_dodged, traps_disarmed])
+	lines.append("Rooms built %d · big rooms built %d" % [rooms_built, big_rooms_built])
+	lines.append("Treasury value %d" % Economy.treasury_value(treasury))
+	lines.append("Chests given %d" % chests_given)
+	lines.append("Best mana from one party %d" % best_party_mana)
+	lines.append("Keep difficulty near the visitors. A rich Boss Chest lifts Interest. An empty chest drops it.")
+	return lines
+
+
+func absorb_item(index: int) -> Dictionary:
+	if index < 0 or index >= treasury.size():
+		return _no("That item is not in the Treasury.")
+	var item: Dictionary = treasury[index]
+	var gain := int(item.get("value", 0))
+	treasury.remove_at(index)
+	mana += gain
+	_sync_rng()
+	return {"ok": true, "mana": gain, "name": str(item.get("name", "Item"))}
+
+
+func place_in_chest(index: int) -> Dictionary:
+	if chest_items.size() >= int(Catalog.econ("chest_slots")):
+		return _no("The Boss Chest is full.")
+	if index < 0 or index >= treasury.size():
+		return _no("That item is not in the Treasury.")
+	chest_items.append(treasury[index])
+	treasury.remove_at(index)
+	_sync_rng()
+	return {"ok": true}
+
+
+func return_from_chest(index: int) -> Dictionary:
+	if index < 0 or index >= chest_items.size():
+		return _no("That slot is empty.")
+	treasury.append(chest_items[index])
+	chest_items.remove_at(index)
+	_sync_rng()
+	return {"ok": true}
+
+
+func add_chest_gold() -> Dictionary:
+	var step := int(Catalog.econ("chest_gold_step"))
+	if mana < step:
+		return _no("Not enough mana to set aside.")
+	mana -= step
+	chest_gold += step
+	_sync_rng()
+	return {"ok": true, "gold": chest_gold}
+
+
+func take_chest_gold() -> Dictionary:
+	var step := int(Catalog.econ("chest_gold_step"))
+	var take := mini(step, chest_gold)
+	if take <= 0:
+		return _no("The chest has no gold.")
+	chest_gold -= take
+	mana += take
+	_sync_rng()
+	return {"ok": true, "gold": chest_gold}
+
+
+func claim_chest() -> Dictionary:
+	var value := chest_gold
+	var names: PackedStringArray = []
+	for entry in chest_items:
+		var item: Dictionary = entry
+		value += int(item.get("value", 0))
+		names.append(str(item.get("name", "Item")))
+	var empty := chest_items.is_empty() and chest_gold == 0
+	var delta := Economy.chest_interest(value, empty)
+	interest = Economy.clamp_meter(interest + delta)
+	if value >= int(Catalog.econ("chest_rich_value")):
+		chest_renown = maxi(chest_renown, int(Catalog.econ("chest_renown_parties")))
+	var result := {
+		"items": chest_items.duplicate(true),
+		"gold": chest_gold,
+		"value": value,
+		"empty": empty,
+		"interest_delta": delta,
+		"names": names,
 	}
+	chest_items = []
+	chest_gold = 0
+	chests_given += 1
+	bosses_cleared += 1
+	var note := "Chest opened empty." if empty else "Chest %+d Interest." % delta
+	chest_note = note if chest_note == "" else chest_note + " " + note
+	loot_popup = result.duplicate(true)
+	_sync_rng()
+	return result
+
+
+func _record_visit(packed: Dictionary, mana_gained: int) -> void:
+	parties_seen += 1
+	if mana_gained > best_party_mana:
+		best_party_mana = mana_gained
+	var outcome := str(packed.get("outcome", ""))
+	if outcome == "dead":
+		parties_killed += 1
+	elif outcome == "fled":
+		parties_escaped += 1
+	traps_triggered += int(packed.get("traps", 0))
+	traps_dodged += int(packed.get("dodges", 0))
+	traps_disarmed += int(packed.get("disarms", 0))
+	for entry in packed.get("drops", []):
+		var item: Dictionary = entry
+		treasury.append(item.duplicate(true))
+		var cls := str(item.get("cls", ""))
+		if cls != "":
+			kills_by_class[cls] = int(kills_by_class.get(cls, 0)) + 1
+		drops_this_tick += 1
+	if bool(packed.get("chest_claimed", false)):
+		claim_chest()
 
 
 func _is_player_tile(kind: String) -> bool:

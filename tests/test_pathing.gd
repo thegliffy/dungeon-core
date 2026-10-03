@@ -19,7 +19,7 @@ func _gates() -> void:
 	state.new_run(3)
 	check(not Pathing.gates_open(state.floors), "fresh grid has no path to the boss")
 	check(not state.can_open_gates().ok, "gates stay shut without a path")
-	for row in range(1, 8):
+	for row in range(1, 7):
 		check(state.place_tile(0, 2, row, "hallway").ok, "spine hallway %d" % row)
 	check(Pathing.gates_open(state.floors), "connected spine opens the gates")
 	state.remove_tile(0, 2, 4)

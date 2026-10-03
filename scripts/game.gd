@@ -40,7 +40,7 @@ func _selftest() -> void:
 	probe.new_run(1)
 	if Pathing.gates_open(probe.floors):
 		failed = true
-	for row in range(1, 8):
+	for row in range(1, 7):
 		if not probe.place_tile(0, 2, row, "hallway").ok:
 			failed = true
 	if not Pathing.gates_open(probe.floors):

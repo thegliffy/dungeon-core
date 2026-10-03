@@ -186,7 +186,7 @@ func show_village(state: GameState) -> void:
 	var lines: PackedStringArray = []
 	lines.append("%s · population %d" % [str(info.get("name", "Camp")), int(info.get("pop", 0))])
 	lines.append(str(info.get("perk", "")))
-	lines.append("High Interest days: %d" % state.village_days)
+	lines.append("High-Interest minutes: %d" % state.village_days)
 	lines.append("It grows when Interest stays at %d or higher. It does not shrink." % int(Catalog.econ("village_interest")))
 	show_board(str(Catalog.econ("village_name")), lines)
 
@@ -200,45 +200,119 @@ func show_grade(state: GameState) -> void:
 	if watch != "":
 		lines.append(watch)
 	else:
-		lines.append("No raid is posted. The grade moves at most one band each dawn.")
+		lines.append("No raid is posted. The grade moves at most one band each minute.")
 	show_board("Guild notice", lines)
 
 
 func show_forecast(state: GameState) -> void:
 	var lines: PackedStringArray = []
+	if state.phase == "live":
+		if state.paused:
+			lines.append("The clock is paused.")
+		elif not Pathing.gates_open(state.floors):
+			lines.append("Parties wait until a path reaches the Boss Room.")
+		else:
+			lines.append("Next party in %ds." % int(ceil(state.party_countdown())))
+		if state.active.is_empty():
+			lines.append("Nobody is inside right now.")
+		else:
+			for item in state.active:
+				var visit: Dictionary = item
+				lines.append(Economy.party_block(visit["party"]))
+				lines.append("")
+		show_board("Arrivals", lines)
+		return
 	if state.forecast.is_empty():
-		lines.append("Nobody is coming tonight.")
+		lines.append("Nobody is on the way.")
 	for party in state.forecast:
 		var group: Dictionary = party
 		lines.append(Economy.party_block(group))
 		lines.append("")
-	show_board("Tonight", lines)
+	show_board("Arrivals", lines)
 
 
 func show_dungeon(state: GameState) -> void:
+	var lines := state.dungeon_lines()
 	var difficulty := Economy.dungeon_difficulty(state.floors, state.boss_tier, str(state.promoted.get("design", "")))
+	lines.append("Difficulty %d. %s" % [difficulty, Economy.fit_note(difficulty, state.forecast)])
+	show_board("Dungeon Stats", lines)
+
+
+func show_treasury(state: GameState) -> void:
 	var lines: PackedStringArray = []
-	lines.append("Difficulty  %d" % difficulty)
-	lines.append("Mana / day  %d" % state.mana_per_day)
-	lines.append("Core XP / day  %d" % state.xp_per_day)
-	lines.append("Danger  %d" % state.danger)
-	lines.append("Guild grade  %s" % Economy.grade_name(state.guild_grade))
-	var stage := Economy.village_info(state.village_days)
-	lines.append("%s  %s · %d" % [str(Catalog.econ("village_name")), str(stage.get("name", "Camp")), int(stage.get("pop", 0))])
-	lines.append("Reputation  %d" % state.reputation)
-	lines.append("Interest  %d" % state.interest)
-	lines.append("Kills  %d" % state.kills)
-	lines.append("Happy exits  %d" % state.happy_exits)
-	lines.append("Fled  %d" % state.fled_count)
-	lines.append(Economy.fit_note(difficulty, state.forecast))
-	var watch := Economy.grade_warning(state.guild_grade)
-	if watch != "":
-		lines.append(watch)
-	var hype := Economy.interest_warning(state.interest)
-	if hype != "":
-		lines.append(hype)
-	lines.append("Keep difficulty near the visitors' level. Too easy fades Interest. Too hard raises Danger toward a raid.")
-	show_board("Dungeon", lines)
+	if state.treasury.is_empty():
+		lines.append("The Treasury is empty. Gear drops here when an adventurer dies.")
+	else:
+		lines.append("Value %d. Absorb turns one item into a little mana." % Economy.treasury_value(state.treasury))
+	show_board("Treasury", lines)
+	if board_content == null:
+		return
+	var index := 0
+	for entry in state.treasury:
+		var item: Dictionary = entry
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var label := _label("%s · %s · %d" % [str(item.get("name", "Item")), str(item.get("rarity", "")), int(item.get("value", 0))], 18, Color("f4ecdc"))
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(label)
+		var button := _button("Absorb %d" % int(item.get("value", 0)), "absorb:%d" % index)
+		button.custom_minimum_size = Vector2(160, 48)
+		row.add_child(button)
+		_hot(button, "absorb:%d" % index)
+		board_content.add_child(row)
+		index += 1
+	var chest := _button("Boss Chest", "open_chest")
+	board_content.add_child(chest)
+	_hot(chest, "open_chest")
+
+
+func show_chest(state: GameState) -> void:
+	var lines: PackedStringArray = []
+	lines.append("Slots %d/%d. Gold %d. A rich chest raises Interest. An empty one drops it." % [state.chest_items.size(), int(Catalog.econ("chest_slots")), state.chest_gold])
+	show_board("Boss Chest", lines)
+	if board_content == null:
+		return
+	var slot := 0
+	for entry in state.chest_items:
+		var item: Dictionary = entry
+		var button := _button("%s · take back" % str(item.get("name", "Item")), "chest_back:%d" % slot)
+		board_content.add_child(button)
+		_hot(button, "chest_back:%d" % slot)
+		slot += 1
+	var gold := _button("Add %d gold" % int(Catalog.econ("chest_gold_step")), "chest_gold")
+	board_content.add_child(gold)
+	_hot(gold, "chest_gold")
+	var ungold := _button("Take gold back", "chest_ungold")
+	board_content.add_child(ungold)
+	_hot(ungold, "chest_ungold")
+	if state.treasury.is_empty():
+		board_content.add_child(_label("Treasury is empty.", 18, Color("b3a394")))
+	var index := 0
+	for entry in state.treasury:
+		var item: Dictionary = entry
+		var button := _button("Put in %s" % str(item.get("name", "Item")), "chest_add:%d" % index)
+		board_content.add_child(button)
+		_hot(button, "chest_add:%d" % index)
+		index += 1
+
+
+func show_loot(claim: Dictionary) -> void:
+	var lines: PackedStringArray = []
+	if bool(claim.get("empty", false)):
+		lines.append("The chest was empty. Interest %d." % int(claim.get("interest_delta", 0)))
+	else:
+		var names: PackedStringArray = PackedStringArray()
+		var stored: PackedStringArray = claim.get("names", PackedStringArray())
+		for name in stored:
+			names.append(str(name))
+		if int(claim.get("gold", 0)) > 0:
+			names.append("%d gold" % int(claim.get("gold", 0)))
+		if names.is_empty():
+			lines.append("The party takes the chest.")
+		else:
+			lines.append("They take: %s." % ", ".join(names))
+		lines.append("Interest %+d." % int(claim.get("interest_delta", 0)))
+	show_board("The chest opens", lines)
 
 
 func show_sheet(sheet: Dictionary) -> void:
@@ -330,7 +404,7 @@ func show_fail(state: GameState) -> void:
 		box.add_child(_label("A party beat the Warden and broke the core. The run is over.", 20, Color("f4ecdc")))
 	else:
 		box.add_child(_title("The dungeon starves"))
-		box.add_child(_label("%d quiet dawns with no mana and no visitors. The halls go dark." % int(Catalog.econ("starvation_days")), 20, Color("f4ecdc")))
+		box.add_child(_label("%d quiet minutes with no mana and no visitors. The halls go dark." % int(Catalog.econ("starvation_days")), 20, Color("f4ecdc")))
 	box.add_child(_label("Owned designs reset with the run. You begin again at rank G.", 18, Color("b3a394")))
 	var button := _button("Begin again at rank G", "fail_restart")
 	box.add_child(button)

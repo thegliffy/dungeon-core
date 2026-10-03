@@ -1,0 +1,13 @@
+{
+  "items": [
+    {"id": "rusty_sword", "name": "Rusty Sword", "slot": "weapon", "cls": "warrior", "band": "novice", "rarity": "common", "value": 6},
+    {"id": "leather_cap", "name": "Leather Cap", "slot": "armor", "cls": "warrior", "band": "seasoned", "rarity": "uncommon", "value": 10},
+    {"id": "knight_sword", "name": "Knight Sword", "slot": "weapon", "cls": "warrior", "band": "veteran", "rarity": "rare", "value": 20},
+    {"id": "crooked_staff", "name": "Crooked Staff", "slot": "weapon", "cls": "mage", "band": "novice", "rarity": "common", "value": 6},
+    {"id": "mage_staff", "name": "Mage Staff", "slot": "weapon", "cls": "mage", "band": "seasoned", "rarity": "uncommon", "value": 12},
+    {"id": "archmage_staff", "name": "Archmage Staff", "slot": "weapon", "cls": "mage", "band": "veteran", "rarity": "rare", "value": 20},
+    {"id": "chipped_dagger", "name": "Chipped Dagger", "slot": "weapon", "cls": "rogue", "band": "novice", "rarity": "common", "value": 6},
+    {"id": "lucky_charm", "name": "Lucky Charm", "slot": "trinket", "cls": "rogue", "band": "seasoned", "rarity": "uncommon", "value": 12},
+    {"id": "shadow_band", "name": "Shadow Band", "slot": "trinket", "cls": "rogue", "band": "veteran", "rarity": "rare", "value": 20}
+  ]
+}

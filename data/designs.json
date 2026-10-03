@@ -31,6 +31,25 @@
       "source": "rank"
     },
     {
+      "id": "big_room",
+      "name": "Big Room",
+      "kind": "tile",
+      "tile": "room",
+      "icon": "room",
+      "span": 2,
+      "rank": "F",
+      "starts_owned": false,
+      "design_cost": 280,
+      "placement_cost": 28,
+      "upkeep": 0,
+      "tier": 1,
+      "group_extra": 2,
+      "bonus_hp": 6,
+      "bonus_dmg": 2,
+      "blurb": "A 2×2 chamber. Holds a larger monster group.",
+      "source": "rank"
+    },
+    {
       "id": "spike",
       "name": "Spike",
       "kind": "trap",
