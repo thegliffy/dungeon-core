@@ -6,13 +6,32 @@ var state: GameState
 func _ready() -> void:
 	Catalog.load_all()
 	var fresh := _flag("--fresh") or _flag("--touch-check") or _flag("--screenshots") or _flag("--selftest")
-	if not fresh:
-		state = SaveCodec.read_state()
-	if state == null:
+	if fresh:
 		state = GameState.new()
 		state.new_run(_seed())
-		if not fresh:
+	else:
+		var loaded := SaveCodec.read_state()
+		var status := str(loaded.get("status", ""))
+		if status == "ok":
+			state = loaded["state"] as GameState
+			if bool(loaded.get("migrated", false)):
+				save()
+		elif status == "missing":
+			state = GameState.new()
+			state.new_run(_seed())
 			save()
+		elif status == "backup":
+			state = GameState.new()
+			state.new_run(_seed())
+			var notice := str(loaded.get("notice", SaveCodec.BACKUP_NOTICE))
+			state.save_notice = notice
+			state.log_line("reputation", notice)
+			save()
+		else:
+			state = GameState.new()
+			state.new_run(_seed())
+			state.save_notice = str(loaded.get("notice", SaveCodec.KEPT_NOTICE))
+			state.log_line("reputation", state.save_notice)
 	if _flag("--selftest"):
 		call_deferred("_selftest")
 

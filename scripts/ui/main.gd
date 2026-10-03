@@ -90,6 +90,8 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args().has("--selftest"):
 		return
 	_sync(true)
+	if Game.state != null and Game.state.save_notice != "":
+		_toast(Game.state.save_notice)
 	if OS.get_cmdline_user_args().has("--touch-check"):
 		_touch_check()
 	elif OS.get_cmdline_user_args().has("--screenshots"):
@@ -1201,6 +1203,8 @@ func _sync(force_phase: bool) -> void:
 		hint.text = "Remove is on. Tap a hallway, trap, room, or big room."
 	elif selected_id != "":
 		hint.text = "Selected %s. Tap a cell, or the card again to cancel." % Catalog.design(selected_id).get("name", selected_id)
+	elif state.save_notice != "":
+		hint.text = state.save_notice
 	elif state.tips_enabled and state.tutorial_step >= 0 and state.tutorial_step < TIPS.size():
 		hint.text = TIPS[state.tutorial_step]
 	elif state.last_event != "":
@@ -1325,10 +1329,14 @@ func _tick_live(delta: float) -> void:
 	hud_grade.text = Economy.grade_name(Game.state.guild_grade)
 	_paint_meters(Game.state)
 	forecast_label.text = _countdown_text(Game.state)
-	if Game.state.recap_life > 0.0 and Game.state.recap_text != "":
+	if Game.state.save_notice != "" and Game.state.clock < 8.0:
+		hint.text = Game.state.save_notice
+	elif Game.state.recap_life > 0.0 and Game.state.recap_text != "":
 		hint.text = Game.state.recap_text
 	elif Game.state.last_event != "":
 		hint.text = Game.state.last_event
+	if Game.state.clock >= 8.0:
+		Game.state.save_notice = ""
 	grid.floors = Game.state.floors
 	grid.core_hp = Game.state.core_hp
 	grid.banner_text = Game.state.banner_text if Game.state.banner_life > 0.0 else ""

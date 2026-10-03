@@ -2,7 +2,7 @@
 
 You are a dungeon core. Adventurers walk in and feed you mana and core XP when they cast, fight, and die. **Interest** keeps them coming. **Danger** is the guild's notice of how lethal you are. Keep Interest high enough that the halls stay busy, and Danger low enough that a March raid does not end the run.
 
-v0.3.1 is a portrait Android game for Godot 4.7. One clock runs the whole dungeon. Parties arrive on a countdown, you build while they walk, and both reward and risk stay gentle.
+v0.3.2 is a portrait Android game for Godot 4.7. One clock runs the whole dungeon. Parties arrive on a countdown, you build while they walk, and both reward and risk stay gentle.
 
 ![Nine-column dungeon with the core and boss centered](docs/screenshots/wide-map.png)
 
@@ -14,8 +14,9 @@ v0.3.1 is a portrait Android game for Godot 4.7. One clock runs the whole dungeo
 
 The rules in [docs/v0-spec.md](docs/v0-spec.md) win over the long-term notes in [docs/design-plan.md](docs/design-plan.md).
 
-## Features in v0.3.1
+## Features in v0.3.2
 
+- A save the game cannot read, or a save from a newer version, is renamed to `save.bak-<timestamp>.json` before a new run starts. The hint, a toast, and the log each show one line that the backup was kept. A missing save still starts fresh. Older saves migrate forward.
 - Real-time parties on one clock, with **1×, 2×, 4×, and Pause**. There is no day, no night, and no skip.
 - Build timers. A hallway or trap takes about 5 seconds, a room about 10, and a big room about 20. Tiles under construction show a bar and cannot fight or spring a trap yet.
 - A **9×10** floor. The entrance and the core sit on the center column. Drag with one finger to pan, and pinch to zoom between a full-floor fit and 96 px tiles. Taps still hit the cell under the finger.
@@ -56,7 +57,7 @@ Touch only. Portrait, one hand.
 
 ## Install the APK
 
-The latest debug build is on the [GitHub releases page](https://github.com/thegliffy/dungeon-core/releases/latest). v0.3.1 is [dungeon-core-0.3.1-debug.apk](https://github.com/thegliffy/dungeon-core/releases/tag/v0.3.1): package `com.thegliffy.dungeoncore`, versionName `0.3.1`, versionCode 7, arm64-v8a only, min SDK 24, target SDK 36, signed with the Android debug certificate.
+The latest debug build is on the [GitHub releases page](https://github.com/thegliffy/dungeon-core/releases/latest). v0.3.2 is [dungeon-core-0.3.2-debug.apk](https://github.com/thegliffy/dungeon-core/releases/tag/v0.3.2): package `com.thegliffy.dungeoncore`, versionName `0.3.2`, versionCode 8, arm64-v8a only, min SDK 24, target SDK 36, signed with the Android debug certificate.
 
 Sideload it on an arm64 device or emulator. Android will warn that the certificate is a debug key.
 
@@ -68,6 +69,7 @@ Godot **4.7.2** stable. The project uses the GL Compatibility renderer.
 godot --path .
 godot --headless --path . --import --quit
 godot --headless --path . --script res://tests/run_tests.gd
+godot --headless --path . --script res://tools/balance.gd -- --minutes=3 --seeds=2
 godot --headless --path . -- --touch-check
 ```
 
@@ -76,7 +78,7 @@ Headless runs cap at 60 fps. A watchdog kills a stuck game after 120 seconds and
 Debug APK (arm64-v8a only, no Gradle project): install a JDK and the Android SDK, point Godot's editor settings at them and at a debug keystore, then:
 
 ```bash
-godot --headless --export-debug "Android" build/dungeon-core-0.3.1-debug.apk
+godot --headless --export-debug "Android" build/dungeon-core-0.3.2-debug.apk
 ```
 
 Export presets live in `export_presets.cfg`. Do not commit the APK.
@@ -94,6 +96,7 @@ Export presets live in `export_presets.cfg`. Do not commit the APK.
 | `art/` | Placeholder tiles, icons, tokens, and UI |
 | `audio/` | Short tones and the ambient loop |
 | `tests/` | Headless unit tests |
+| `tools/balance.gd` | Live-clock balance run. Prints minutes, rank, parties, mana, danger, interest, and fails per seed |
 | `docs/v0-spec.md` | Current v0 rules |
 | `docs/design-plan.md` | Long-term G–SSS notes |
 | `docs/screenshots/` | Pictures used in this README |
@@ -110,3 +113,4 @@ Export presets live in `export_presets.cfg`. Do not commit the APK.
 | [v0.2.3](https://github.com/thegliffy/dungeon-core/releases/tag/v0.2.3) | [release](https://github.com/thegliffy/dungeon-core/releases/tag/v0.2.3) | Event log and ticker |
 | [v0.3.0](https://github.com/thegliffy/dungeon-core/releases/tag/v0.3.0) | [release](https://github.com/thegliffy/dungeon-core/releases/tag/v0.3.0) | Phone polish, sound, settings, parties of five |
 | [v0.3.1](https://github.com/thegliffy/dungeon-core/releases/tag/v0.3.1) | [release](https://github.com/thegliffy/dungeon-core/releases/tag/v0.3.1) | Interest, Danger, and rank bars, delve AI, shop descriptions, 9×10 map with pan and zoom |
+| [v0.3.2](https://github.com/thegliffy/dungeon-core/releases/tag/v0.3.2) | [release](https://github.com/thegliffy/dungeon-core/releases/tag/v0.3.2) | Live-clock balance harness, save migration, and a backup when a save cannot be read |

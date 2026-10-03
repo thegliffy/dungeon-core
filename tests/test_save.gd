@@ -22,10 +22,13 @@ func run() -> int:
 	state.xp_per_day = 4
 	state.days_since_progress = 2
 	state.progress_today = true
-	var path := "/tmp/dungeon-core-save-test.json"
+	var path := "/tmp/dungeon-core-v032-save/round-trip.json"
+	_reset_dir()
 	check(SaveCodec.write_state(state, path), "save writes")
-	var loaded = SaveCodec.read_state(path)
-	check(loaded != null, "save loads")
+	var loaded_result: Dictionary = SaveCodec.read_state(path)
+	check(str(loaded_result.get("status", "")) == "ok", "save loads")
+	var loaded = loaded_result.get("state", null)
+	check(loaded != null, "a current save returns a run")
 	if loaded == null:
 		return fails
 	check(loaded.mana == 44 and loaded.core_xp == 17, "meters round-trip")
@@ -42,13 +45,125 @@ func run() -> int:
 	fresh.state = state.rng_state
 	check(again == fresh.randi(), "loading restores the next random value")
 	check(loaded.phase == state.phase and loaded.rank == "G", "phase and rank round-trip")
-	check(SaveCodec.read_state("/tmp/dungeon-core-missing-save.json") == null, "a missing save loads as no run")
-	var bad := FileAccess.open("/tmp/dungeon-core-bad-save.json", FileAccess.WRITE)
-	bad.store_string("{\"version\":0}")
-	bad.close()
-	check(SaveCodec.read_state("/tmp/dungeon-core-bad-save.json") == null, "an unknown save version is rejected")
+	var bare := GameState.new()
+	bare.from_dict({"mana": 3})
+	check(bare.boss_attempts == 0, "a save without boss attempts defaults to zero")
+	_missing()
+	_corrupt()
+	_future()
+	_older_migrates()
+	_backup_never_overwrites()
+	SaveCodec.migrations.erase(0)
 	_migrates_wide_map()
 	return fails
+
+
+func _dir() -> String:
+	return "/tmp/dungeon-core-v032-save"
+
+
+func _reset_dir() -> void:
+	var dir := _dir()
+	if DirAccess.dir_exists_absolute(dir):
+		for name in DirAccess.get_files_at(dir):
+			DirAccess.remove_absolute(dir + "/" + str(name))
+	else:
+		DirAccess.make_dir_recursive_absolute(dir)
+
+
+func _missing() -> void:
+	var path := _dir() + "/missing.json"
+	var before := DirAccess.get_files_at(_dir()).size()
+	var result: Dictionary = SaveCodec.read_state(path)
+	check(str(result.get("status", "")) == "missing", "a missing save is not a corrupt save")
+	check(result.get("state", null) == null, "a missing save has no run")
+	check(str(result.get("backup", "")) == "", "a missing save is not backed up")
+	check(DirAccess.get_files_at(_dir()).size() == before, "a missing save creates no backup file")
+
+
+func _corrupt() -> void:
+	var path := _dir() + "/corrupt.json"
+	var body := "{not json"
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(body)
+	file.close()
+	var result: Dictionary = SaveCodec.read_state(path)
+	check(str(result.get("status", "")) == "backup", "corrupt JSON is backed up")
+	check(result.get("state", null) == null, "corrupt JSON does not load a run")
+	check(str(result.get("notice", "")) == SaveCodec.BACKUP_NOTICE, "corrupt JSON names the backup notice")
+	check(not FileAccess.file_exists(path), "the corrupt file is moved aside")
+	var backup := str(result.get("backup", ""))
+	check(FileAccess.file_exists(backup), "the backup file exists")
+	check(FileAccess.get_file_as_string(backup) == body, "the backup keeps the original bytes")
+	var fresh := GameState.new()
+	fresh.new_run(3)
+	fresh.mana = 9
+	check(SaveCodec.write_state(fresh, path), "a new run can take the original path")
+	check(FileAccess.get_file_as_string(backup) == body, "writing the new run leaves the backup alone")
+
+
+func _future() -> void:
+	var path := _dir() + "/future.json"
+	var state := GameState.new()
+	state.new_run(8)
+	state.mana = 77
+	check(SaveCodec.write_state(state, path), "a future-version fixture writes")
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	data["version"] = 99
+	var raw := JSON.stringify(data)
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(raw)
+	file.close()
+	var result: Dictionary = SaveCodec.read_state(path)
+	check(str(result.get("status", "")) == "backup", "a future save version is backed up")
+	check(result.get("state", null) == null, "a future save version is not loaded")
+	check(not FileAccess.file_exists(path), "the future save is moved aside")
+	check(FileAccess.get_file_as_string(str(result.get("backup", ""))) == raw, "the future save bytes are kept")
+
+
+func _older_migrates() -> void:
+	SaveCodec.migrations[0] = Callable(self, "_fake_v0")
+	var path := _dir() + "/v0.json"
+	var state := GameState.new()
+	state.new_run(9)
+	state.mana = 10
+	check(SaveCodec.write_state(state, path), "a v0 fixture writes")
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	data["version"] = 0
+	data["mana"] = 10
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(JSON.stringify(data))
+	file.close()
+	var result: Dictionary = SaveCodec.read_state(path)
+	check(str(result.get("status", "")) == "ok", "an older save migrates")
+	check(bool(result.get("migrated", false)), "migration is reported")
+	var loaded = result.get("state", null)
+	check(loaded != null and loaded.mana == 123, "the v0 hook rewrites the save")
+	check(FileAccess.file_exists(path), "a migrated save is not renamed")
+	SaveCodec.migrations.erase(0)
+
+
+func _fake_v0(data: Dictionary) -> Dictionary:
+	var next := data.duplicate(true)
+	next["version"] = 1
+	next["mana"] = 123
+	return next
+
+
+func _backup_never_overwrites() -> void:
+	var path := _dir() + "/twice.json"
+	var first := FileAccess.open(path, FileAccess.WRITE)
+	first.store_string("first")
+	first.close()
+	var a := SaveCodec.backup_save(path)
+	var second := FileAccess.open(path, FileAccess.WRITE)
+	second.store_string("second")
+	second.close()
+	var b := SaveCodec.backup_save(path)
+	check(a != "" and b != "" and a != b, "a second backup gets its own name")
+	check(FileAccess.get_file_as_string(a) == "first", "the first backup is left intact")
+	check(FileAccess.get_file_as_string(b) == "second", "the second backup keeps its own bytes")
+	check(not FileAccess.file_exists(path), "the original path is clear after the rename")
 
 
 func _migrates_wide_map() -> void:

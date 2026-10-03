@@ -23,6 +23,9 @@ jobs:
       - name: Unit tests
         run: "$HOME/godot/Godot_v4.7.2-stable_linux.x86_64" --headless --path . --script res://tests/run_tests.gd
 
+      - name: Short balance run
+        run: "$HOME/godot/Godot_v4.7.2-stable_linux.x86_64" --headless --path . --script res://tools/balance.gd -- --minutes=3 --seeds=2
+
       - name: Headless touch check
         run: "$HOME/godot/Godot_v4.7.2-stable_linux.x86_64" --headless --path . -- --touch-check
 
