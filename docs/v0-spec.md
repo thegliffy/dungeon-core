@@ -1,7 +1,7 @@
 # Dungeon Core: v0 Build Spec
 
-**Date:** 2026-10-02 (rev. design shop) · **Engine:** Godot 4 · **Target:** Android, portrait 720×1280, top-down, touch-only, offline, autosave after every action
-**Source:** `/workspace/dungeon-core-plan.md`. This spec wins for v0 wherever they differ.
+**Date:** 2026-10-03 (v0.3.1) · **Engine:** Godot 4.7 · **Target:** Android, portrait 720×1280, top-down, touch-only, offline, autosave after every action
+**Source:** [docs/design-plan.md](design-plan.md). This spec wins for v0 wherever they differ.
 
 ## 1. Loop: continuous time
 There is no build phase and no night phase. The dungeon stays open.
@@ -11,7 +11,7 @@ There is no build phase and no night phase. The dungeon stays open.
 3. **One minute** replaces the old dawn. At each minute the core refills, upkeep is paid, the mana trickle arrives, Interest settles, Briar Rest may grow, Danger decays, the guild grade moves at most one band, and a rival's clock advances. Mote offers a short tip now and then, and a three-line recap every few parties or every couple of minutes.
 
 ## 2. Grid and tiles
-- One floor is a **5×10 grid**. The **entrance** is fixed at the top-center cell and the **core** at the bottom, under the boss.
+- One floor is a **9×10 grid**. The **entrance** is fixed at the top-center cell and the **core** at the bottom, under the boss. The 2×2 Boss Room covers the center column. Older 5-wide saves shift every tile two columns right so the core stays centered.
 - The **Boss Room** is always a special **2×2** room directly above the core. It is pre-placed, has its own border, and cannot be moved or demolished. **Every party must beat the Warden there to reach the core.** A regular **Room** is 1×1. A **Big Room** (rank F) is a 2×2 the player places by its top-left cell.
 - Players place tiles in empty cells. A tile must connect to the entrance's network. **Parties wait until a path from the entrance to the Boss Room exists.**
 
@@ -31,10 +31,10 @@ There are **no treasure, mana well, or rest alcove tiles in v0.** Loot only come
 
 ## 3. Adventurers
 - **Classes:** Warrior (tanky, casts rarely), Mage (fragile, casts often, the best feeder), Rogue (a party-wide trap aura: everyone can dodge, and the rogue sometimes disarms a trap for the rest of the minute). Class auras are data, so later classes can add their own party-wide modifiers.
-- **Parties** of 1–4, in 3 level bands (Novice, Seasoned, Veteran). Higher levels cast bigger spells, which means more mana.
-- **Stats:** HP, MP, greed, courage, satisfaction, fear.
-- **Pathing:** a weighted pathfind over connected tiles. Parties prefer unexplored rooms (XP and loot), avoid known deadly hallways (fear), and **only try the Boss Room** when courage plus party HP is high enough.
-- **Exits:** they leave happy when satisfaction passes a threshold, flee when fear beats courage, or die.
+- **Parties** of 1–5, in 3 level bands (Novice, Seasoned, Veteran). Higher levels cast bigger spells, which means more mana. A party of 5 pays mana and core XP as if it had 4.
+- **Stats:** HP, MP, greed, courage, satisfaction, fear. HP and attack sit about 15–20% above the original v0 table.
+- **Pathing:** a weighted pathfind over connected tiles. Parties head for the Boss Room. Before each new tile they estimate a win chance from current HP and attack against the monster group, trap, or boss they can see. A mage low on mana estimates lower. They press on at about 40% and retreat below that, or when the party is already low and the next blow would drop someone. Raids always press. The log records the estimate.
+- **Exits:** they leave happy when satisfaction reaches 96, retreat from a judged fight (reputation drops, Danger does not), flee in fear when a fight is already collapsing, or die.
 - **Word of mouth:** each outcome changes Reputation and Danger and shapes the parties that arrive next.
 
 ## 4. Economy
@@ -75,19 +75,22 @@ The rank needs total core XP plus minimum Reputation, plus a trial where listed.
 - **Reaching rank D completes v0.** Target about 20 to 30 minutes at 1×.
 
 ## 6. Fail states
-- **Core destroyed:** a party beats the Warden and brings the core to 0 HP. **Run over.** Restart from rank G.
+- **Core destroyed:** only a March raid can bring the core to 0 HP. Any other party that beats the Warden leaves the core at 1 HP. **Run over** when a raid finishes it. Restart from rank G.
 - **Starvation:** 0 mana and no visitors for 8 minutes in a row means the dungeon goes dormant. A soft warning comes first. **Rest the halls** clears it for free. **Run over** only on the last minute.
 
 ## 7. UI (portrait, one-handed)
-- **Top HUD (about 110 px):** the clock, mana, core XP and rank bar, Reputation, Danger, the guild grade, Briar Rest, and Mote.
-- **Grid (about 960 px):** 96 px square tiles. A floor tab and vertical swipe switch floors once floor 2 exists.
+- **Top HUD:** the clock and mana sit beside three labeled bars: Interest, Danger, and core XP toward the next rank. The Danger bar marks the Oath warning (70) and the March raid (90). Rank, core HP, Reputation, and guild grade stay on the line under the bars. Log, Stats, and More stay on the HUD.
+- **Grid:** 96 px square tiles on a 9×10 floor. The view starts zoomed out so the whole floor fits the 720-wide screen. One finger drags to pan, and a pinch zooms between that fit and full 96 px tiles. Taps still hit the cell under the finger. Floor tabs switch floors once floor 2 exists.
 - **Bottom tray (about 190 px):** cards for **owned** designs only. Tap a card, then a cell, to place. **Remove** is a trash tool on the tray: while it is on, tapping a hallway, trap, monster group, room, or big room asks for a confirm that shows the refund. The same **Remove** button is on the tile info popup. On the Boss Room and the core it is greyed out, with the reason shown. Tap a placed tile for a radial menu (upgrade, move, remove, change slot, promote a two-star group). Long-press for info. The tray also shows the **Design Shop** and the **1×, 2×, 4×, and Pause** controls. The shop lists each design as locked (with the rank or the absorb progress), buyable, or owned.
 - **Dungeon Stats** is an always-visible HUD button (icon and label). It opens rank and XP, mana and income per minute, Danger, Interest, guild grade, village stage, parties, kills by class, traps, rooms, Treasury value, chests given, and best mana from one party.
 - Parties are a little stronger (about 15–20% HP and attack) and can number up to 5. Larger parties show up more often at higher bands, Interest, or village stage. Mana and XP from a party of 5 are paid as if the party had 4. Only a March raid can destroy the core; any other party that breaks the Warden leaves the core at 1 HP.
+- Before entering the next tile, a party estimates its chance to win from current HP and power against a visible monster group (including stars), trap, or adjacent boss. A mage low on mana estimates lower. It presses on at about 40% and retreats otherwise. It also retreats when the party is already low and the next hit would likely kill someone. The log says `presses on (win est 62%)` or `retreats (win est 28%)`. A judged retreat adds no Danger.
+- The Design Shop row for every design shows what it does, key stats (damage, HP, group size, special effects), and the unlock source.
 - **Log** is an always-visible HUD button beside Dungeon Stats. **More** groups the village, Treasury, guild notice, tips, and Settings. It opens a scrollable panel, newest first, with `m:ss` stamps. The list keeps the last 200 lines and is stored in the save. Combat is red, mana blue, build grey, loot green, and reputation gold. Filter chips are All, Combat, Mana, Build, Loot, and Reputation. During play the latest three lines fade in a ticker above the build tray; tapping the ticker opens the same panel. The log covers arrivals, tile entry, traps, fights, deaths and drops, casts, core mana and XP, flight, the boss, the chest, builds, rank-ups, Danger, Interest, guild grade, the village, rivals, raid warnings, and starvation.
 - **Treasury and Boss Chest.** A dead adventurer drops one piece of gear into the Treasury (it still counts toward absorb). Absorb pays a little mana. The Boss Chest holds up to 3 items plus optional gold. A party that beats the boss takes it. Better contents raise Interest. An empty chest drops Interest.
 - **While parties walk:** a floating **Dodged**, **Disarmed**, or loot-drop label on the tile, and the latest line in the hint. Tap a party token for the sheet, including trap avoid.
 - **Readability:** one icon per tile and slot type. Adventurers are small class-colored tokens. Danger shows as a tint on the screen edge.
+- **Settings** holds effect volume, ambient volume, mute, the tips toggle, and a confirmed save reset. The game saves when it pauses or loses focus. Android back closes the top panel, then asks before quitting. Sounds are short tones plus a quiet ambient loop.
 
 ## 8. Defaults for open questions (so the build isn't blocked)
 - **Core control while parties walk:** place and upgrade tiles (they take a few seconds and stay inactive until finished). Speed and pause are the only controls on a party that is already inside.

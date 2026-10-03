@@ -1,6 +1,6 @@
 extends Control
 
-const HUD_H := 208
+const HUD_H := 170
 const FORE_H := 88
 const TICKER_H := 56
 const TRAY_H := 268
@@ -20,13 +20,13 @@ var hud_day: Label
 var hud_rank: Label
 var hud_mana: Label
 var hud_core: Label
-var hud_xp: Label
 var hud_rep: Label
-var hud_danger: Label
 var hud_grade: Label
+var interest_meter: MeterBar
+var danger_meter: MeterBar
+var xp_meter: MeterBar
 var village_button: Button
 var mote_button: Button
-var xp_bar: ProgressBar
 var forecast_label: Label
 var stats_button: Button
 var log_button: Button
@@ -66,6 +66,16 @@ var play_wait := 0.0
 var play_speed := 1.0
 var play_paused := false
 var tray_hot: Array = []
+var map_zoom := -1.0
+var pan_origin := Vector2.ZERO
+var pan_anchor := Vector2.ZERO
+var gesture_grid := false
+var map_dragging := false
+var pinch := false
+var pinch_dist := 1.0
+var pinch_zoom := 1.0
+var pinch_world := Vector2.ZERO
+var fingers: Dictionary = {}
 
 
 func _ready() -> void:
@@ -111,38 +121,37 @@ func _build_ui() -> void:
 	var hud_box := VBoxContainer.new()
 	hud_box.add_theme_constant_override("separation", 0)
 	hud.add_child(hud_box)
-	var row1 := HBoxContainer.new()
-	hud_box.add_child(row1)
-	hud_day = _metric(row1, "Day 1", 20, Color("f4ecdc"))
-	hud_rank = _metric(row1, "Rank G", 20, Color("c9a6ff"))
-	hud_rank.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hud_rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var row2 := HBoxContainer.new()
-	hud_box.add_child(row2)
-	hud_mana = _metric(row2, "Mana 0", 18, Color("f0c14a"))
-	hud_core = _metric(row2, "Core 0", 18, Color("e07070"))
+	var meters := HBoxContainer.new()
+	meters.add_theme_constant_override("separation", 6)
+	meters.custom_minimum_size = Vector2(0, 56)
+	hud_box.add_child(meters)
+	var side := VBoxContainer.new()
+	side.custom_minimum_size = Vector2(118, 56)
+	side.alignment = BoxContainer.ALIGNMENT_CENTER
+	meters.add_child(side)
+	hud_day = _metric(side, "0:00", 16, Color("f4ecdc"))
+	hud_mana = _metric(side, "Mana 0", 16, Color("f0c14a"))
+	interest_meter = MeterBar.new()
+	interest_meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	meters.add_child(interest_meter)
+	danger_meter = MeterBar.new()
+	danger_meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	meters.add_child(danger_meter)
+	xp_meter = MeterBar.new()
+	xp_meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	meters.add_child(xp_meter)
+	var meta := HBoxContainer.new()
+	meta.add_theme_constant_override("separation", 8)
+	meta.custom_minimum_size = Vector2(0, 22)
+	hud_box.add_child(meta)
+	hud_rank = _metric(meta, "Rank G", 15, Color("c9a6ff"))
+	hud_core = _metric(meta, "Core 0", 15, Color("e07070"))
 	hud_core.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hud_core.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var row3 := HBoxContainer.new()
-	hud_box.add_child(row3)
-	hud_xp = _metric(row3, "XP 0", 16, Color("c9a6ff"))
-	xp_bar = ProgressBar.new()
-	xp_bar.custom_minimum_size = Vector2(180, 14)
-	xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	xp_bar.show_percentage = false
-	xp_bar.max_value = 100
-	row3.add_child(xp_bar)
-	var row4 := HBoxContainer.new()
-	hud_box.add_child(row4)
-	hud_rep = _metric(row4, "Rep 0", 16, Color("7dcea0"))
-	hud_danger = _metric(row4, "Danger 0", 16, Color("e07070"))
-	hud_danger.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hud_danger.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var row5 := HBoxContainer.new()
-	row5.add_theme_constant_override("separation", 8)
-	hud_box.add_child(row5)
-	hud_grade = _metric(row5, "Hearth", 16, Color("f0c14a"))
+	hud_core.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud_rep = _metric(meta, "Rep 0", 15, Color("7dcea0"))
+	hud_grade = _metric(meta, "Hearth", 15, Color("f0c14a"))
 	hud_grade.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hud_grade.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	village_button = _gold_button("Camp")
 	mote_button = _gold_button("Mote")
 	var stats_row := HBoxContainer.new()
@@ -190,6 +199,7 @@ func _build_ui() -> void:
 	host.name = "GridHost"
 	host.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.clip_contents = true
 	host.resized.connect(_layout_grid)
 	root.add_child(host)
 	grid = preload("res://scripts/ui/grid_view.gd").new()
@@ -405,14 +415,107 @@ func _layout_grid() -> void:
 	var host := grid.get_parent() as Control
 	if host == null:
 		return
+	host.clip_contents = true
 	var avail := host.size
 	if avail.x < 10 or avail.y < 10:
 		return
-	var fit := minf(avail.x / (Pathing.COLS * 96.0), avail.y / (Pathing.ROWS * 96.0))
-	fit = minf(fit, 1.0)
-	grid.scale = Vector2(fit, fit)
-	var drawn := Vector2(Pathing.COLS * 96.0, Pathing.ROWS * 96.0) * fit
-	grid.position = (avail - drawn) * 0.5
+	var fit := _min_zoom(avail)
+	if map_zoom < 0.0:
+		map_zoom = fit
+	else:
+		map_zoom = clampf(map_zoom, fit, 1.0)
+	grid.scale = Vector2(map_zoom, map_zoom)
+	_clamp_map()
+
+
+func _min_zoom(avail: Vector2) -> float:
+	var native := Vector2(Pathing.COLS * 96.0, Pathing.ROWS * 96.0)
+	if avail.x < 10.0 or avail.y < 10.0:
+		return 1.0
+	return minf(1.0, minf(avail.x / native.x, avail.y / native.y))
+
+
+func _host_point(point: Vector2) -> Vector2:
+	var host := grid.get_parent() as Control
+	if host == null:
+		return point
+	return host.get_global_transform().affine_inverse() * point
+
+
+func _clamp_map() -> void:
+	var host := grid.get_parent() as Control
+	if host == null:
+		return
+	var avail := host.size
+	var drawn := Vector2(Pathing.COLS * 96.0, Pathing.ROWS * 96.0) * grid.scale
+	var pos := grid.position
+	if drawn.x <= avail.x:
+		pos.x = (avail.x - drawn.x) * 0.5
+	else:
+		pos.x = clampf(pos.x, avail.x - drawn.x, 0.0)
+	if drawn.y <= avail.y:
+		pos.y = (avail.y - drawn.y) * 0.5
+	else:
+		pos.y = clampf(pos.y, avail.y - drawn.y, 0.0)
+	grid.position = pos
+
+
+func _gesture_pans(point: Vector2) -> bool:
+	if Game.state == null or screens_ui.any_modal():
+		return false
+	if _over_cards(point):
+		return false
+	var host := grid.get_parent() as Control
+	return host != null and host.get_global_rect().has_point(point)
+
+
+func _pinch_pair() -> Array:
+	var pts: Array = []
+	for key in fingers.keys():
+		pts.append(fingers[key])
+		if pts.size() == 2:
+			break
+	return pts
+
+
+func _begin_pinch() -> void:
+	var pts := _pinch_pair()
+	if pts.size() < 2:
+		return
+	var a: Vector2 = pts[0]
+	var b: Vector2 = pts[1]
+	pinch_dist = maxf(a.distance_to(b), 8.0)
+	pinch_zoom = grid.scale.x
+	var mid := _host_point((a + b) * 0.5)
+	pinch_world = (mid - grid.position) / maxf(grid.scale.x, 0.01)
+
+
+func _apply_pinch() -> void:
+	var pts := _pinch_pair()
+	if pts.size() < 2:
+		return
+	var host := grid.get_parent() as Control
+	if host == null:
+		return
+	var a: Vector2 = pts[0]
+	var b: Vector2 = pts[1]
+	var dist := maxf(a.distance_to(b), 8.0)
+	var zoom := clampf(pinch_zoom * dist / pinch_dist, _min_zoom(host.size), 1.0)
+	grid.scale = Vector2(zoom, zoom)
+	map_zoom = zoom
+	var mid := _host_point((a + b) * 0.5)
+	grid.position = mid - pinch_world * zoom
+	_clamp_map()
+
+
+func _drag_map(point: Vector2) -> void:
+	var delta := _host_point(point) - pan_anchor
+	if not map_dragging and delta.length() < 22.0:
+		return
+	map_dragging = true
+	grid.position = pan_origin + delta
+	map_zoom = grid.scale.x
+	_clamp_map()
 
 
 func _process(delta: float) -> void:
@@ -445,30 +548,61 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
 		if touch.pressed:
-			pressing = true
-			long_fired = false
-			press_pos = touch.position
-			press_last = touch.position
-			press_ms = Time.get_ticks_msec()
+			fingers[touch.index] = touch.position
+			if fingers.size() == 1:
+				pressing = true
+				long_fired = false
+				map_dragging = false
+				pinch = false
+				press_pos = touch.position
+				press_last = touch.position
+				press_ms = Time.get_ticks_msec()
+				pan_origin = grid.position
+				pan_anchor = _host_point(touch.position)
+				gesture_grid = _gesture_pans(touch.position)
+			elif fingers.size() >= 2 and gesture_grid:
+				pinch = true
+				map_dragging = true
+				long_fired = true
+				_begin_pinch()
 		else:
-			var moved := press_pos.distance_to(touch.position)
-			var was_pressing := pressing
-			pressing = false
-			if was_pressing and not long_fired and moved < 22.0:
-				_tap(touch.position)
-			elif was_pressing and not long_fired and moved >= 48.0:
-				_swipe(press_pos, touch.position)
+			fingers.erase(touch.index)
+			if pinch:
+				if fingers.size() >= 2:
+					_begin_pinch()
+				else:
+					pinch = false
+					map_dragging = true
+					long_fired = true
+					if fingers.size() == 1:
+						var remain: Vector2 = fingers[fingers.keys()[0]]
+						pan_origin = grid.position
+						pan_anchor = _host_point(remain)
+						press_last = remain
+					else:
+						pressing = false
+			elif fingers.is_empty():
+				var moved := press_pos.distance_to(touch.position)
+				var was_pressing := pressing
+				pressing = false
+				if was_pressing and not long_fired and not map_dragging and moved < 22.0:
+					_tap(touch.position)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
 		var drag := event as InputEventScreenDrag
+		fingers[drag.index] = drag.position
 		press_last = drag.position
-		if screens_ui._shop.visible:
+		if pinch and fingers.size() >= 2:
+			_apply_pinch()
+		elif gesture_grid and not pinch:
+			_drag_map(drag.position)
+		elif screens_ui._shop.visible:
 			screens_ui.scroll_shop(drag.relative.y)
 		elif screens_ui._board.visible:
 			screens_ui.scroll_board(drag.relative.y)
 		elif screens_ui._summary.visible:
 			screens_ui.scroll_summary(drag.relative.y)
-		elif _over_cards(drag.position) and (Game.state.phase == "build" or Game.state.phase == "live"):
+		elif _over_cards(press_pos) and (Game.state.phase == "build" or Game.state.phase == "live"):
 			_scroll_cards(drag.relative.x)
 		get_viewport().set_input_as_handled()
 
@@ -1005,6 +1139,31 @@ func _info_for(floor: int, col: int, row: int) -> String:
 	return "%s|%s" % [title, body]
 
 
+func _paint_meters(state: GameState) -> void:
+	if interest_meter == null or danger_meter == null or xp_meter == null:
+		return
+	var ev := RankRules.evaluate(state.view())
+	var header := ""
+	var caption := "XP %d" % state.core_xp
+	var shown := state.core_xp
+	var need := 1
+	if str(ev.get("next", "")) == "":
+		shown = 1
+		need = 1
+	else:
+		need = maxi(1, int(ev.get("xp_need", 1)))
+		shown = mini(state.core_xp, need)
+		caption = "XP %d/%d" % [state.core_xp, need]
+		header = RankRules.trial_text(state.view(), str(ev["next"]))
+	interest_meter.set_meter("Interest %d" % state.interest, state.interest, 100, Color("3d9a6a"))
+	var marks: Array = [
+		{"at": int(Catalog.econ("danger_watched")), "label": "Oath", "color": Color("f0c14a")},
+		{"at": int(Catalog.econ("danger_raid")), "label": "March", "color": Color("fff4e4")},
+	]
+	danger_meter.set_meter("Danger %d" % state.danger, state.danger, 100, Color("c44848"), marks)
+	xp_meter.set_meter(caption, shown, need, Color("8a64d6"), [], header)
+
+
 func _sync(force_phase: bool) -> void:
 	var state := Game.state
 	if state == null:
@@ -1013,20 +1172,9 @@ func _sync(force_phase: bool) -> void:
 	hud_rank.text = "Rank %s%s" % [state.rank, " · v0 done" if state.v0_complete else ""]
 	hud_mana.text = "Mana %d" % state.mana
 	hud_core.text = "Core %d/%d" % [state.core_hp, state.core_hp_max]
-	var ev := RankRules.evaluate(state.view())
-	var need := int(ev.get("xp_need", state.core_xp if state.core_xp > 0 else 1))
-	if str(ev.get("next", "")) == "":
-		hud_xp.text = "XP %d · D" % state.core_xp
-		xp_bar.max_value = 1
-		xp_bar.value = 1
-	else:
-		var trial := RankRules.trial_text(state.view(), str(ev["next"]))
-		hud_xp.text = "XP %d/%d%s" % [state.core_xp, need, "" if trial == "" else "  " + trial]
-		xp_bar.max_value = maxi(1, need)
-		xp_bar.value = mini(state.core_xp, need)
 	hud_rep.text = "Rep %d" % state.reputation
-	hud_danger.text = "Danger %d" % state.danger
 	hud_grade.text = Economy.grade_name(state.guild_grade)
+	_paint_meters(state)
 	var stage := Economy.village_info(state.village_days)
 	village_button.text = "%s · %d" % [str(stage.get("name", "Camp")), int(stage.get("pop", 0))]
 	mote_button.text = "Mote" if state.tips_enabled else "Mote off"
@@ -1174,8 +1322,8 @@ func _tick_live(delta: float) -> void:
 	hud_mana.text = "Mana %d" % Game.state.mana
 	hud_core.text = "Core %d/%d" % [Game.state.core_hp, Game.state.core_hp_max]
 	hud_rep.text = "Rep %d" % Game.state.reputation
-	hud_danger.text = "Danger %d" % Game.state.danger
 	hud_grade.text = Economy.grade_name(Game.state.guild_grade)
+	_paint_meters(Game.state)
 	forecast_label.text = _countdown_text(Game.state)
 	if Game.state.recap_life > 0.0 and Game.state.recap_text != "":
 		hint.text = Game.state.recap_text
@@ -1441,23 +1589,6 @@ func _hit_button(button: Button, point: Vector2) -> bool:
 	return button != null and button.visible and button.get_global_rect().has_point(point)
 
 
-func _swipe(start: Vector2, end: Vector2) -> void:
-	if (Game.state.phase != "build" and Game.state.phase != "live") or Game.state.floors.size() < 2:
-		return
-	if screens_ui.any_modal():
-		return
-	var delta := end - start
-	if absf(delta.y) < 56.0 or absf(delta.y) < absf(delta.x):
-		return
-	if not Rect2(grid.global_position, grid.size * grid.scale).has_point(start):
-		return
-	if delta.y > 0:
-		grid.floor_index = maxi(0, grid.floor_index - 1)
-	else:
-		grid.floor_index = mini(Game.state.floors.size() - 1, grid.floor_index + 1)
-	_sync(false)
-
-
 func _apply(result: Dictionary) -> bool:
 	if not bool(result.get("ok", false)):
 		_toast(str(result.get("reason", "Can't do that.")))
@@ -1504,25 +1635,65 @@ func _touch_check() -> void:
 		return
 	var before: int = Game.state.mana
 	var card_at: Vector2 = card.get_global_rect().get_center()
-	var cell_at: Vector2 = grid.cell_center_global(2, 1)
+	var cell_at: Vector2 = grid.cell_center_global(Pathing.ENTRANCE_COL, 1)
 	await _fake_tap(card_at)
 	await _fake_tap(cell_at)
 	await get_tree().process_frame
-	var placed := Pathing.cell_of(Game.state.floors, 0, 2, 1)
+	var placed := Pathing.cell_of(Game.state.floors, 0, Pathing.ENTRANCE_COL, 1)
 	if str(placed.get("kind", "")) != "hallway" or Game.state.mana != before - 5:
 		_touch_fail("tap-place failed kind=%s mana=%s" % [placed.get("kind", ""), Game.state.mana])
 		return
 	pressing = true
 	long_fired = false
-	press_pos = grid.cell_center_global(2, 1)
+	press_pos = grid.cell_center_global(Pathing.ENTRANCE_COL, 1)
 	press_last = press_pos
 	press_ms = Time.get_ticks_msec() - 500
 	await get_tree().process_frame
 	if not screens_ui._info.visible:
 		_touch_fail("long-press info did not open")
 		return
+	screens_ui.hide_info()
+	_focus_cell(Pathing.ENTRANCE_COL, 2)
+	await get_tree().process_frame
+	var host := grid.get_parent() as Control
+	var origin := host.get_global_rect().get_center()
+	var before_pos := grid.position
+	await _fake_drag(origin, origin + Vector2(70, -24))
+	if grid.position.distance_to(before_pos) < 8.0:
+		_touch_fail("pan did not move the map")
+		return
+	var drawn := Vector2(Pathing.COLS * 96.0, Pathing.ROWS * 96.0) * grid.scale
+	if drawn.x > host.size.x + 1.0 and (grid.position.x > 0.5 or grid.position.x < host.size.x - drawn.x - 0.5):
+		_touch_fail("pan left a gap x=%s" % grid.position.x)
+		return
+	var zoom_before := grid.scale.x
+	await _fake_pinch(host.get_global_rect().get_center(), 220.0, 90.0)
+	if grid.scale.x > zoom_before - 0.04:
+		_touch_fail("pinch did not zoom scale=%s" % grid.scale.x)
+		return
+	if grid.scale.x < _min_zoom(host.size) - 0.01:
+		_touch_fail("pinch zoomed past the fit scale=%s" % grid.scale.x)
+		return
+	var aim := grid.cell_center_global(Pathing.ENTRANCE_COL, 2)
+	await _fake_tap(aim)
+	await get_tree().process_frame
+	var second := Pathing.cell_of(Game.state.floors, 0, Pathing.ENTRANCE_COL, 2)
+	if str(second.get("kind", "")) != "hallway":
+		_touch_fail("zoomed tap missed col=%s kind=%s" % [Pathing.ENTRANCE_COL, second.get("kind", "")])
+		return
 	print("TOUCH_CHECK_OK")
 	get_tree().quit(0)
+
+
+func _focus_cell(col: int, row: int) -> void:
+	var host := grid.get_parent() as Control
+	if host == null:
+		return
+	map_zoom = 1.0
+	grid.scale = Vector2.ONE
+	var local := Vector2(float(col * 96) + 48.0, float(row * 96) + 48.0)
+	grid.position = host.size * 0.5 - local
+	_clamp_map()
 
 
 func _card_node(id: String) -> Control:
@@ -1530,6 +1701,80 @@ func _card_node(id: String) -> Control:
 		if str(card.get_meta("design", "")) == id:
 			return card
 	return null
+
+
+func _fake_drag(start: Vector2, end: Vector2) -> void:
+	var screen_xform := get_viewport().get_screen_transform()
+	var down := InputEventScreenTouch.new()
+	down.position = screen_xform * start
+	down.pressed = true
+	down.index = 0
+	get_viewport().push_input(down)
+	await get_tree().process_frame
+	var prev := start
+	for step in 4:
+		var at := start.lerp(end, float(step + 1) / 4.0)
+		var drag := InputEventScreenDrag.new()
+		drag.position = screen_xform * at
+		drag.relative = screen_xform.basis_xform(at - prev)
+		drag.index = 0
+		get_viewport().push_input(drag)
+		prev = at
+		await get_tree().process_frame
+	var up := InputEventScreenTouch.new()
+	up.position = screen_xform * end
+	up.pressed = false
+	up.index = 0
+	get_viewport().push_input(up)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+func _fake_pinch(center: Vector2, start_span: float, end_span: float) -> void:
+	var screen_xform := get_viewport().get_screen_transform()
+	var span := start_span
+	var left := center + Vector2(-span * 0.5, 0.0)
+	var right := center + Vector2(span * 0.5, 0.0)
+	var down_a := InputEventScreenTouch.new()
+	down_a.position = screen_xform * left
+	down_a.pressed = true
+	down_a.index = 0
+	get_viewport().push_input(down_a)
+	var down_b := InputEventScreenTouch.new()
+	down_b.position = screen_xform * right
+	down_b.pressed = true
+	down_b.index = 1
+	get_viewport().push_input(down_b)
+	await get_tree().process_frame
+	var prev_span := span
+	for step in 4:
+		span = lerpf(start_span, end_span, float(step + 1) / 4.0)
+		left = center + Vector2(-span * 0.5, 0.0)
+		right = center + Vector2(span * 0.5, 0.0)
+		var drag_a := InputEventScreenDrag.new()
+		drag_a.position = screen_xform * left
+		drag_a.relative = screen_xform.basis_xform(Vector2((prev_span - span) * 0.5, 0.0))
+		drag_a.index = 0
+		get_viewport().push_input(drag_a)
+		var drag_b := InputEventScreenDrag.new()
+		drag_b.position = screen_xform * right
+		drag_b.relative = screen_xform.basis_xform(Vector2((span - prev_span) * 0.5, 0.0))
+		drag_b.index = 1
+		get_viewport().push_input(drag_b)
+		prev_span = span
+		await get_tree().process_frame
+	var up_a := InputEventScreenTouch.new()
+	up_a.position = screen_xform * left
+	up_a.pressed = false
+	up_a.index = 0
+	get_viewport().push_input(up_a)
+	var up_b := InputEventScreenTouch.new()
+	up_b.position = screen_xform * right
+	up_b.pressed = false
+	up_b.index = 1
+	get_viewport().push_input(up_b)
+	await get_tree().process_frame
+	await get_tree().process_frame
 
 
 func _fake_tap(point: Vector2) -> void:
@@ -1575,11 +1820,11 @@ func _screenshots() -> void:
 	screens_ui.hide_board()
 	_dress_for_shot()
 	var visit := VisitSim.begin_visit(Game.state.floors, party, {"core_hp": Game.state.core_hp, "boss_tier": 1, "clock": 0.0})
-	visit["pos"] = Vector3i(0, 2, 3)
+	visit["pos"] = Vector3i(0, Pathing.ENTRANCE_COL, 3)
 	Game.state.active = [visit]
 	Game.state.banner_text = "Disarmed"
 	Game.state.banner_life = 30.0
-	Game.state.banner_at = Vector3i(0, 2, 3)
+	Game.state.banner_at = Vector3i(0, Pathing.ENTRANCE_COL, 3)
 	Game.state.sparkle_life = 30.0
 	Game.state.last_event = "A rogue's aura disarms the Spike Hall."
 	Game.state.speed = 0.0
@@ -1591,7 +1836,7 @@ func _screenshots() -> void:
 	Game.state.sparkle_life = 0.0
 	Game.state.banner_text = ""
 	Game.state.last_event = ""
-	var room := Pathing.cell_of(Game.state.floors, 0, 1, 4)
+	var room := Pathing.cell_of(Game.state.floors, 0, Pathing.ENTRANCE_COL - 1, 4)
 	room["build"] = 6.0
 	room["build_total"] = 10.0
 	Game.state.clock = 12.0
@@ -1602,13 +1847,13 @@ func _screenshots() -> void:
 	await _capture(dir.path_join("03-build-countdown.png"))
 	Game.state.owned["big_room"] = true
 	Game.state.mana += 80
-	Game.state.place_tile(0, 0, 1, "big_room")
+	Game.state.place_tile(0, Pathing.ENTRANCE_COL - 2, 1, "big_room")
 	Game.state.complete_construction()
 	grid.preview_pinned = true
-	grid.preview_col = 3
+	grid.preview_col = Pathing.ENTRANCE_COL + 1
 	grid.preview_row = 4
 	grid.preview_span = 2
-	grid.preview_ok = Game.state.can_place_tile(0, 3, 4, "big_room")
+	grid.preview_ok = Game.state.can_place_tile(0, Pathing.ENTRANCE_COL + 1, 4, "big_room")
 	grid.queue_redraw()
 	await get_tree().process_frame
 	await _capture(dir.path_join("04-big-room.png"))
@@ -1652,8 +1897,8 @@ func _screenshots() -> void:
 	_sync(true)
 	await get_tree().process_frame
 	await _capture(dir.path_join("09-remove-tool.png"))
-	var quote := Game.state.removal_preview(0, 2, 3)
-	pending_remove = Vector3i(int(quote.get("floor", 0)), int(quote.get("col", 2)), int(quote.get("row", 3)))
+	var quote := Game.state.removal_preview(0, Pathing.ENTRANCE_COL, 3)
+	pending_remove = Vector3i(int(quote.get("floor", 0)), int(quote.get("col", Pathing.ENTRANCE_COL)), int(quote.get("row", 3)))
 	screens_ui.show_remove_confirm(quote)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -1704,7 +1949,7 @@ func _screenshots() -> void:
 	var crowd: Array = []
 	for member in five["members"]:
 		var person: Dictionary = member
-		crowd.append({"col": 2, "row": 3, "cls": str(person["cls"]), "hp": 1.0, "floor": 0})
+		crowd.append({"col": Pathing.ENTRANCE_COL, "row": 3, "cls": str(person["cls"]), "hp": 1.0, "floor": 0})
 	grid.sync_tokens(crowd)
 	grid.queue_redraw()
 	await get_tree().process_frame
@@ -1719,6 +1964,40 @@ func _screenshots() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await _capture(dir.path_join("18-treasury-empty.png"))
+	screens_ui.hide_board()
+	Game.state.interest = 78
+	Game.state.danger = 74
+	Game.state.core_xp = 90
+	Game.state.clock = 125
+	Game.state.mana = 86
+	Game.state.guild_grade = "banner"
+	_sync(true)
+	await get_tree().process_frame
+	await _capture(dir.path_join("19-hud-bars.png"))
+	screens_ui.show_shop(Game.state)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _capture(dir.path_join("20-shop-descriptions.png"))
+	screens_ui.hide_shop()
+	Game.state.event_log.clear()
+	Game.state.clock = 48
+	Game.state.log_line("reputation", "Bram's party presses on (win est 62%).")
+	Game.state.clock = 66
+	Game.state.log_line("reputation", "Bram's party retreats (win est 28%).")
+	Game.state.clock = 70
+	Game.state.log_line("combat", "The party cleared the Slime room.")
+	_sync(true)
+	screens_ui.show_log(Game.state, "all")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _capture(dir.path_join("21-log-delve.png"))
+	screens_ui.hide_board()
+	map_zoom = -1.0
+	_layout_grid()
+	_sync(true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _capture(dir.path_join("22-wide-map.png"))
 	print("SCREENSHOTS_OK ", dir)
 	get_tree().quit(0)
 
@@ -1727,11 +2006,11 @@ func _dress_for_shot() -> void:
 	Game.state.speed = 0.0
 	Game.state.mana += 400
 	for row in range(1, 7):
-		Game.state.place_tile(0, 2, row, "hallway")
-	Game.state.set_content(0, 2, 3, "spike")
-	Game.state.place_tile(0, 1, 4, "room")
+		Game.state.place_tile(0, Pathing.ENTRANCE_COL, row, "hallway")
+	Game.state.set_content(0, Pathing.ENTRANCE_COL, 3, "spike")
+	Game.state.place_tile(0, Pathing.ENTRANCE_COL - 1, 4, "room")
 	Game.state.complete_construction()
-	var building := Pathing.cell_of(Game.state.floors, 0, 1, 4)
+	var building := Pathing.cell_of(Game.state.floors, 0, Pathing.ENTRANCE_COL - 1, 4)
 	building["build"] = 6.0
 	building["build_total"] = 10.0
 

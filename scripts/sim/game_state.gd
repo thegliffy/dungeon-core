@@ -1093,7 +1093,7 @@ func from_dict(data: Dictionary) -> void:
 	rival = data.get("rival", {}).duplicate(true)
 	rival_gap = int(data.get("rival_gap", 12))
 	promoted = data.get("promoted", {}).duplicate(true)
-	floors = data.get("floors", [_floor_one()]).duplicate(true)
+	floors = _widen_saved_floors(data.get("floors", [_floor_one()]).duplicate(true))
 	seed_value = int(data.get("seed_value", 1))
 	rng_state = int(str(data.get("rng_state", "0")))
 	forecast = data.get("forecast", []).duplicate(true)
@@ -1292,7 +1292,7 @@ func _add_floor_two() -> void:
 	for id in drop:
 		cells.erase(id)
 	var below := {}
-	below["2,0"] = {"kind": "landing"}
+	below[Pathing.key(Pathing.ENTRANCE_COL, 0)] = {"kind": "landing"}
 	_stamp_block(below, "boss", Pathing.BOSS_COL, Pathing.BOSS_ROW, Pathing.BLOCK)
 	below[Pathing.key(Pathing.CORE_COL, Pathing.CORE_ROW)] = {"kind": "core"}
 	floors.append({"cells": below})
@@ -1321,10 +1321,42 @@ func _clear_content(floor: int, col: int, row: int) -> Dictionary:
 
 
 func _floor_one() -> Dictionary:
-	var cells := {"2,0": {"kind": "entrance"}}
+	var cells := {}
+	cells[Pathing.key(Pathing.ENTRANCE_COL, 0)] = {"kind": "entrance"}
 	_stamp_block(cells, "boss", Pathing.BOSS_COL, Pathing.BOSS_ROW, Pathing.BLOCK)
 	cells[Pathing.key(Pathing.CORE_COL, Pathing.CORE_ROW)] = {"kind": "core"}
 	return {"cells": cells}
+
+
+func _widen_saved_floors(saved: Array) -> Array:
+	if saved.is_empty():
+		return saved
+	var first: Dictionary = saved[0]
+	var cells: Dictionary = first.get("cells", {})
+	var old_key := Pathing.key(Pathing.ENTRANCE_COL - Pathing.MAP_PAD, 0)
+	var old_entrance: Dictionary = cells.get(old_key, {})
+	if str(old_entrance.get("kind", "")) != "entrance":
+		return saved
+	var current: Dictionary = cells.get(Pathing.key(Pathing.ENTRANCE_COL, 0), {})
+	if str(current.get("kind", "")) == "entrance":
+		return saved
+	var shifted: Array = []
+	for floor in saved:
+		var src: Dictionary = floor
+		var src_cells: Dictionary = src.get("cells", {})
+		var next_cells := {}
+		for id in src_cells.keys():
+			var bits: PackedStringArray = str(id).split(",")
+			if bits.size() < 2:
+				continue
+			var col := int(bits[0]) + Pathing.MAP_PAD
+			var row := int(bits[1])
+			var cell: Dictionary = (src_cells[id] as Dictionary).duplicate(true)
+			if cell.has("anchor_col"):
+				cell["anchor_col"] = int(cell["anchor_col"]) + Pathing.MAP_PAD
+			next_cells[Pathing.key(col, row)] = cell
+		shifted.append({"cells": next_cells})
+	return shifted
 
 
 func _stamp_block(cells: Dictionary, kind: String, col: int, row: int, span: int) -> void:
@@ -1533,7 +1565,7 @@ func _log_kind(type: String) -> String:
 			return "mana"
 		"loot":
 			return "loot"
-		"enter", "exit":
+		"enter", "exit", "delve":
 			return "reputation"
 		"build":
 			return "build"
@@ -1562,7 +1594,7 @@ static func log_color(kind: String) -> Color:
 
 func _push_fx(ev: Dictionary, line: String) -> void:
 	var kind := str(ev.get("type", ""))
-	if kind == "move":
+	if kind == "move" or kind == "delve":
 		return
 	pending_fx.append({
 		"type": kind,

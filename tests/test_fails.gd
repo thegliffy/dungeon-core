@@ -15,7 +15,7 @@ func _core() -> void:
 	var state := GameState.new()
 	state.new_run(51)
 	for row in range(1, 8):
-		state.place_tile(0, 2, row, "hallway")
+		state.place_tile(0, Pathing.ENTRANCE_COL, row, "hallway")
 	var saved_hp = Catalog.designs["warden"]["hp"]
 	var saved_dmg = Catalog.designs["warden"]["dmg"]
 	Catalog.designs["warden"]["hp"] = 1

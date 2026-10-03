@@ -62,7 +62,7 @@ func _open_dungeon(seed: int) -> GameState:
 	var state := GameState.new()
 	state.new_run(seed)
 	for row in range(1, 8):
-		state.place_tile(0, 2, row, "hallway")
+		state.place_tile(0, Pathing.ENTRANCE_COL, row, "hallway")
 	return state
 
 
