@@ -1,9 +1,17 @@
 extends Control
 
-const HUD_H := 168
-const FORE_H := 36
-const TICKER_H := 68
-const TRAY_H := 188
+const HUD_H := 208
+const FORE_H := 88
+const TICKER_H := 56
+const TRAY_H := 268
+const TIPS: Array = [
+	"Mote: Tap a card, then a tile, to build.",
+	"Mote: Open a path to the Boss Room. Parties arrive on the countdown.",
+	"Mote: Traps and rooms finish after a few seconds.",
+	"Mote: Log, up top, keeps what just happened.",
+	"Mote: Fill the Boss Chest if you want a happy exit.",
+	"Mote: Pause anytime. Rest the halls if mana runs dry.",
+]
 
 var grid: GridView
 var screens_ui: Control
@@ -22,6 +30,7 @@ var xp_bar: ProgressBar
 var forecast_label: Label
 var stats_button: Button
 var log_button: Button
+var more_button: Button
 var hoard_button: Button
 var ticker: Control
 var ticker_labels: Array = []
@@ -65,6 +74,9 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_ui()
+	AudioBank.setup(self)
+	if Game.state != null:
+		AudioBank.bind(Game.state)
 	if OS.get_cmdline_user_args().has("--selftest"):
 		return
 	_sync(true)
@@ -131,14 +143,8 @@ func _build_ui() -> void:
 	hud_box.add_child(row5)
 	hud_grade = _metric(row5, "Hearth", 16, Color("f0c14a"))
 	hud_grade.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	village_button = _gold_button("Camp · 6")
-	village_button.custom_minimum_size = Vector2(168, 30)
-	village_button.add_theme_font_size_override("font_size", 14)
-	row5.add_child(village_button)
+	village_button = _gold_button("Camp")
 	mote_button = _gold_button("Mote")
-	mote_button.custom_minimum_size = Vector2(96, 30)
-	mote_button.add_theme_font_size_override("font_size", 14)
-	row5.add_child(mote_button)
 	var stats_row := HBoxContainer.new()
 	stats_row.add_theme_constant_override("separation", 8)
 	hud_box.add_child(stats_row)
@@ -148,17 +154,22 @@ func _build_ui() -> void:
 	log_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	log_button.add_theme_constant_override("icon_max_width", 22)
 	log_button.add_theme_font_size_override("font_size", 16)
-	log_button.custom_minimum_size = Vector2(128, 44)
+	log_button.custom_minimum_size = Vector2(0, 88)
+	log_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stats_row.add_child(log_button)
-	stats_button = _gold_button("Dungeon Stats")
+	stats_button = _gold_button("Stats")
 	stats_button.icon = _stats_icon()
 	stats_button.expand_icon = true
 	stats_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stats_button.add_theme_constant_override("icon_max_width", 28)
 	stats_button.add_theme_font_size_override("font_size", 18)
-	stats_button.custom_minimum_size = Vector2(0, 44)
+	stats_button.custom_minimum_size = Vector2(0, 88)
 	stats_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stats_row.add_child(stats_button)
+	more_button = _gold_button("More")
+	more_button.custom_minimum_size = Vector2(0, 88)
+	more_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stats_row.add_child(more_button)
 
 	var fore := PanelContainer.new()
 	fore.custom_minimum_size = Vector2(0, FORE_H)
@@ -167,16 +178,13 @@ func _build_ui() -> void:
 	root.add_child(fore)
 	var fore_row := HBoxContainer.new()
 	fore.add_child(fore_row)
-	forecast_label = _metric(fore_row, "Next party", 14, Color("f4ecdc"))
+	forecast_label = _metric(fore_row, "Next party", 20, Color("f4ecdc"))
 	forecast_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	forecast_label.clip_text = true
 	floor_row = HBoxContainer.new()
 	floor_row.add_theme_constant_override("separation", 6)
 	fore_row.add_child(floor_row)
 	hoard_button = _gold_button("Hoard")
-	hoard_button.custom_minimum_size = Vector2(110, 30)
-	hoard_button.add_theme_font_size_override("font_size", 14)
-	fore_row.add_child(hoard_button)
 
 	var host := Control.new()
 	host.name = "GridHost"
@@ -281,7 +289,7 @@ func _make_build_tray() -> Control:
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 8)
 	box.add_child(buttons)
-	shop_button = _gold_button("Design Shop")
+	shop_button = _gold_button("Shop")
 	shop_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buttons.add_child(shop_button)
 	for label in ["1×", "2×", "4×"]:
@@ -301,18 +309,18 @@ func _make_build_tray() -> Control:
 	remove_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	remove_button.tooltip_text = "Tap a placed tile to remove it."
 	buttons.add_child(remove_button)
-	rest_button = _gold_button("Rest the halls")
+	rest_button = _gold_button("Rest")
 	rest_button.visible = false
 	rest_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buttons.add_child(rest_button)
 	hint = Label.new()
-	hint.add_theme_font_size_override("font_size", 13)
+	hint.add_theme_font_size_override("font_size", 16)
 	hint.add_theme_color_override("font_color", Color("b3a394"))
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.text = "Tap a card, then a cell."
 	box.add_child(hint)
 	card_window = Control.new()
-	card_window.custom_minimum_size = Vector2(0, 112)
+	card_window.custom_minimum_size = Vector2(0, 128)
 	card_window.clip_contents = true
 	card_window.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(card_window)
@@ -366,8 +374,8 @@ func _gold_button(text: String) -> Button:
 	button.text = text
 	button.focus_mode = Control.FOCUS_NONE
 	button.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	button.custom_minimum_size = Vector2(0, 52)
-	button.add_theme_font_size_override("font_size", 16)
+	button.custom_minimum_size = Vector2(0, 88)
+	button.add_theme_font_size_override("font_size", 18)
 	button.add_theme_color_override("font_color", Color("1a120c"))
 	button.add_theme_stylebox_override("normal", ArtBank.flat(Color("f0c14a"), 10))
 	button.add_theme_stylebox_override("hover", ArtBank.flat(Color("ffd56a"), 10))
@@ -465,9 +473,21 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if Game != null:
+			Game.save()
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_back()
+
+
 func _tap(point: Vector2) -> void:
+	var pressed: Control = screens_ui.control_at(point)
+	if pressed is Button:
+		_pulse(pressed)
 	var act := str(screens_ui.hit(point))
 	if act != "" and act != "block":
+		AudioBank.play("tap")
 		_dispatch(act)
 		return
 	if act == "block" or screens_ui.any_modal():
@@ -475,21 +495,19 @@ func _tap(point: Vector2) -> void:
 			screens_ui.hide_radial()
 		return
 	if _hit_button(log_button, point) or _hit_ticker(point):
+		_pulse(log_button if _hit_button(log_button, point) else null)
+		AudioBank.play("tap")
 		screens_ui.show_log(Game.state, "all")
 		return
 	if _hit_button(stats_button, point):
+		_pulse(stats_button)
+		AudioBank.play("tap")
 		screens_ui.show_dungeon(Game.state)
 		return
-	if _hit_button(hoard_button, point):
-		screens_ui.show_treasury(Game.state)
-		return
-	if _hit_button(village_button, point):
-		screens_ui.show_village(Game.state)
-		return
-	if _hit_button(mote_button, point):
-		Game.state.tips_enabled = not Game.state.tips_enabled
-		Game.save()
-		_sync(false)
+	if _hit_button(more_button, point):
+		_pulse(more_button)
+		AudioBank.play("tap")
+		screens_ui.show_more(Game.state)
 		return
 	if hud_grade.get_global_rect().has_point(point):
 		screens_ui.show_grade(Game.state)
@@ -506,6 +524,8 @@ func _tap(point: Vector2) -> void:
 	if Game.state.phase != "build" and Game.state.phase != "live":
 		return
 	if _hit_button(remove_button, point):
+		_pulse(remove_button)
+		AudioBank.play("tap")
 		remove_armed = not remove_armed
 		if remove_armed:
 			selected_id = ""
@@ -514,6 +534,8 @@ func _tap(point: Vector2) -> void:
 		_sync(false)
 		return
 	if _hit_button(shop_button, point):
+		_pulse(shop_button)
+		AudioBank.play("tap")
 		screens_ui.show_shop(Game.state)
 		return
 	if _hit_speed(point):
@@ -596,6 +618,71 @@ func _dispatch(act: String) -> void:
 	elif act == "board_close" or act == "loot_close":
 		screens_ui.hide_board()
 		Game.state.loot_popup = {}
+	elif act == "more_village":
+		screens_ui.show_village(Game.state)
+	elif act == "more_treasury":
+		screens_ui.show_treasury(Game.state)
+	elif act == "more_grade":
+		screens_ui.show_grade(Game.state)
+	elif act == "more_tips":
+		Game.state.tips_enabled = not Game.state.tips_enabled
+		Game.save()
+		screens_ui.show_more(Game.state)
+		_sync(false)
+	elif act == "settings_tips":
+		Game.state.tips_enabled = not Game.state.tips_enabled
+		Game.save()
+		screens_ui.show_settings(Game.state)
+		_sync(false)
+	elif act == "more_settings":
+		screens_ui.show_settings(Game.state)
+	elif act == "settings_mute":
+		Game.state.muted = not Game.state.muted
+		AudioBank.bind(Game.state)
+		Game.save()
+		screens_ui.show_settings(Game.state)
+	elif act == "settings_sfx_up":
+		Game.state.sfx_volume = mini(100, Game.state.sfx_volume + 10)
+		AudioBank.bind(Game.state)
+		AudioBank.play("tap")
+		Game.save()
+		screens_ui.show_settings(Game.state)
+	elif act == "settings_sfx_down":
+		Game.state.sfx_volume = maxi(0, Game.state.sfx_volume - 10)
+		AudioBank.bind(Game.state)
+		Game.save()
+		screens_ui.show_settings(Game.state)
+	elif act == "settings_music_up":
+		Game.state.music_volume = mini(100, Game.state.music_volume + 5)
+		AudioBank.bind(Game.state)
+		Game.save()
+		screens_ui.show_settings(Game.state)
+	elif act == "settings_music_down":
+		Game.state.music_volume = maxi(0, Game.state.music_volume - 5)
+		AudioBank.bind(Game.state)
+		Game.save()
+		screens_ui.show_settings(Game.state)
+	elif act == "settings_reset":
+		screens_ui.show_reset_confirm()
+	elif act == "reset_no" or act == "quit_no":
+		screens_ui.hide_confirm()
+	elif act == "reset_yes":
+		screens_ui.hide_confirm()
+		var sfx := Game.state.sfx_volume
+		var music := Game.state.music_volume
+		var quiet := Game.state.muted
+		Game.state.new_run(int(Time.get_unix_time_from_system()))
+		Game.state.sfx_volume = sfx
+		Game.state.music_volume = music
+		Game.state.muted = quiet
+		AudioBank.bind(Game.state)
+		Game.save()
+		shown_phase = ""
+		grid.floor_index = 0
+		_sync(true)
+	elif act == "quit_yes":
+		Game.save()
+		get_tree().quit()
 	elif act.begins_with("log_filter:"):
 		screens_ui.show_log(Game.state, act.trim_prefix("log_filter:"))
 	elif act == "open_chest":
@@ -966,6 +1053,8 @@ func _sync(force_phase: bool) -> void:
 		hint.text = "Remove is on. Tap a hallway, trap, room, or big room."
 	elif selected_id != "":
 		hint.text = "Selected %s. Tap a cell, or the card again to cancel." % Catalog.design(selected_id).get("name", selected_id)
+	elif state.tips_enabled and state.tutorial_step >= 0 and state.tutorial_step < TIPS.size():
+		hint.text = TIPS[state.tutorial_step]
 	elif state.last_event != "":
 		hint.text = state.last_event
 	elif quiet != "":
@@ -1072,6 +1161,12 @@ func _tick_live(delta: float) -> void:
 		return
 	var before := Game.state.phase
 	Game.state.advance(delta * Game.state.speed)
+	_drain_fx()
+	if Game.state.tips_enabled and Game.state.tutorial_step < TIPS.size() and Game.state.clock >= float(Game.state.tutorial_step + 1) * 18.0:
+		Game.state.tutorial_step += 1
+	if Game.state.phase == "rankup" and before != "rankup":
+		AudioBank.play("rank")
+		grid.celebrate = 1.1
 	if Game.state.phase != before:
 		_sync(true)
 		return
@@ -1106,12 +1201,16 @@ func _hit_speed(point: Vector2) -> bool:
 			continue
 		var button: Button = speed_buttons[label]
 		if _hit_button(button, point):
+			_pulse(button)
+			AudioBank.play("tap")
 			Game.state.speed = 1.0 if label == "1×" else (2.0 if label == "2×" else 4.0)
 			Game.state.paused = false
 			if pause_button != null:
 				pause_button.text = "Pause"
 			return true
 	if _hit_button(pause_button, point):
+		_pulse(pause_button)
+		AudioBank.play("tap")
 		Game.state.paused = not Game.state.paused
 		pause_button.text = "Play" if Game.state.paused else "Pause"
 		return true
@@ -1207,7 +1306,7 @@ func _rebuild_cards(state: GameState) -> void:
 	for id in state.tray_ids():
 		var design := Catalog.design(id)
 		var card := PanelContainer.new()
-		card.custom_minimum_size = Vector2(104, 104)
+		card.custom_minimum_size = Vector2(112, 120)
 		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var selected: bool = str(id) == selected_id
 		card.add_theme_stylebox_override("panel", ArtBank.flat(Color("4a3a22") if selected else Color("2a2233"), 10, Color("f0c14a") if selected else Color(0, 0, 0, 0), 3 if selected else 0))
@@ -1223,13 +1322,13 @@ func _rebuild_cards(state: GameState) -> void:
 		box.add_child(icon)
 		var name := Label.new()
 		name.text = str(design.get("name", id))
-		name.add_theme_font_size_override("font_size", 12)
+		name.add_theme_font_size_override("font_size", 15)
 		name.add_theme_color_override("font_color", Color("f4ecdc"))
 		name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(name)
 		var cost := Label.new()
 		cost.text = "%d" % int(design.get("placement_cost", 0))
-		cost.add_theme_font_size_override("font_size", 12)
+		cost.add_theme_font_size_override("font_size", 16)
 		cost.add_theme_color_override("font_color", Color("f0c14a"))
 		cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(cost)
@@ -1245,7 +1344,7 @@ func _rebuild_floors(state: GameState) -> void:
 		return
 	for index in state.floors.size():
 		var button := _gold_button("F%d" % (index + 1))
-		button.custom_minimum_size = Vector2(64, 32)
+		button.custom_minimum_size = Vector2(88, 88)
 		if index == grid.floor_index:
 			button.modulate = Color("ffffff")
 		else:
@@ -1279,6 +1378,63 @@ func _scroll_cards(dx: float) -> void:
 	var limit := maxf(0.0, width - card_window.size.x)
 	card_offset = clampf(card_offset + dx, -limit, 0.0)
 	card_row.position.x = card_offset
+
+
+func _back() -> void:
+	match screens_ui.top_layer():
+		"confirm":
+			screens_ui.hide_confirm()
+		"radial":
+			screens_ui.hide_radial()
+		"slot":
+			screens_ui.hide_slot()
+		"info":
+			screens_ui.hide_info()
+		"board":
+			screens_ui.hide_board()
+			Game.state.loot_popup = {}
+		"shop":
+			screens_ui.hide_shop()
+		"summary", "rank", "fail":
+			pass
+		_:
+			if Game.state != null:
+				Game.save()
+			screens_ui.show_quit()
+
+
+func _pulse(button: Button) -> void:
+	if button == null:
+		return
+	button.scale = Vector2(0.94, 0.94)
+	var tw := button.create_tween()
+	tw.tween_property(button, "scale", Vector2.ONE, 0.12)
+
+
+func _drain_fx() -> void:
+	if Game.state == null:
+		return
+	for item in Game.state.pending_fx:
+		var fx: Dictionary = item
+		if int(fx.get("floor", grid.floor_index)) == grid.floor_index:
+			grid.push_fx(fx)
+		var kind := str(fx.get("type", ""))
+		var text := str(fx.get("text", ""))
+		if kind == "build":
+			AudioBank.play("build")
+		elif kind == "trap":
+			AudioBank.play("trap")
+		elif kind == "cast":
+			AudioBank.play("coin")
+		elif kind == "loot" or kind == "chest":
+			AudioBank.play("chest")
+		elif kind == "rank":
+			AudioBank.play("rank")
+		elif text.find("cuts") >= 0:
+			AudioBank.play("death")
+		elif text.find("hits") >= 0:
+			AudioBank.play("hit")
+	Game.state.pending_fx.clear()
 
 
 func _hit_button(button: Button, point: Vector2) -> bool:
@@ -1526,6 +1682,43 @@ func _screenshots() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await _capture(dir.path_join("12-log-panel.png"))
+	screens_ui.hide_board()
+	Game.state.tutorial_step = 0
+	Game.state.tips_enabled = true
+	Game.state.last_event = ""
+	remove_armed = false
+	_sync(true)
+	await get_tree().process_frame
+	await _capture(dir.path_join("13-hud-tutorial.png"))
+	screens_ui.show_settings(Game.state)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _capture(dir.path_join("14-settings.png"))
+	screens_ui.hide_board()
+	var five := PartyFactory.make_party(Game.state.rng, "seasoned", 5, false)
+	screens_ui.show_sheet(Economy.party_sheet(five))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _capture(dir.path_join("15-party-five.png"))
+	screens_ui.hide_board()
+	var crowd: Array = []
+	for member in five["members"]:
+		var person: Dictionary = member
+		crowd.append({"col": 2, "row": 3, "cls": str(person["cls"]), "hp": 1.0, "floor": 0})
+	grid.sync_tokens(crowd)
+	grid.queue_redraw()
+	await get_tree().process_frame
+	await _capture(dir.path_join("16-five-tokens.png"))
+	screens_ui.show_shop(Game.state)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _capture(dir.path_join("17-shop.png"))
+	screens_ui.hide_shop()
+	Game.state.treasury = []
+	screens_ui.show_treasury(Game.state)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _capture(dir.path_join("18-treasury-empty.png"))
 	print("SCREENSHOTS_OK ", dir)
 	get_tree().quit(0)
 

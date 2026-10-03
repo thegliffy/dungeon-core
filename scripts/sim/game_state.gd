@@ -54,6 +54,11 @@ var tick_parties: Array = []
 var active: Array = []
 var last_event: String = ""
 var event_log: Array = []
+var pending_fx: Array = []
+var tutorial_step: int = 0
+var sfx_volume: int = 70
+var music_volume: int = 35
+var muted: bool = false
 var banner_text: String = ""
 var banner_life: float = 0.0
 var banner_at: Vector3i = Vector3i(-1, -1, -1)
@@ -159,6 +164,8 @@ func new_run(run_seed: int) -> void:
 	active = []
 	last_event = ""
 	event_log = []
+	pending_fx = []
+	tutorial_step = 0
 	banner_text = ""
 	banner_life = 0.0
 	banner_at = Vector3i(-1, -1, -1)
@@ -540,8 +547,9 @@ func _run_night(visitors: int) -> Dictionary:
 			"promoted": promoted,
 		})
 		hp = int(result["core_hp"])
-		mana_earned += int(result["mana"])
-		xp_earned += int(result["xp"])
+		var heads := int(result.get("heads", 1))
+		mana_earned += Economy.party_income(int(result["mana"]), heads)
+		xp_earned += Economy.party_income(int(result["xp"]), heads)
 		rep_delta += int(result["rep"])
 		danger_delta += int(result["danger"])
 		if bool(result["happy"]):
@@ -715,6 +723,7 @@ func _offer_or_build() -> Dictionary:
 		pending_offers = RankRules.offers_for(pending_rank, upgrades)
 		phase = "rankup"
 		log_line("reputation", "Rank %s is ready." % pending_rank)
+		_push_fx({"type": "rank", "floor": 0, "col": Pathing.CORE_COL, "row": Pathing.CORE_ROW}, "Rank")
 		_sync_rng()
 		return {"ok": true, "phase": phase, "rank": pending_rank}
 	phase = "live"
@@ -763,12 +772,13 @@ func advance_tick() -> Dictionary:
 
 
 func complete_construction() -> void:
-	for floor in floors:
-		var cells: Dictionary = floor["cells"]
+	for floor_i in floors.size():
+		var cells: Dictionary = floors[floor_i]["cells"]
 		for id in cells.keys():
 			var cell: Dictionary = cells[id]
 			if float(cell.get("build", 0.0)) > 0.0:
-				_finish_build(cell)
+				var bits: PackedStringArray = str(id).split(",")
+				_finish_build(cell, floor_i, int(bits[0]), int(bits[1]) if bits.size() > 1 else 0)
 
 
 func party_countdown() -> float:
@@ -793,8 +803,8 @@ func _pay_tick_bonus() -> void:
 
 
 func _tick_builds(dt: float) -> void:
-	for floor in floors:
-		var cells: Dictionary = floor["cells"]
+	for floor_i in floors.size():
+		var cells: Dictionary = floors[floor_i]["cells"]
 		for id in cells.keys():
 			var cell: Dictionary = cells[id]
 			var left := float(cell.get("build", 0.0))
@@ -802,7 +812,8 @@ func _tick_builds(dt: float) -> void:
 				continue
 			left -= dt
 			if left <= 0.0:
-				_finish_build(cell)
+				var bits: PackedStringArray = str(id).split(",")
+				_finish_build(cell, floor_i, int(bits[0]), int(bits[1]) if bits.size() > 1 else 0)
 			else:
 				cell["build"] = left
 
@@ -884,8 +895,9 @@ func _step_parties(dt: float) -> void:
 
 func _apply_visit(visit: Dictionary) -> void:
 	var packed := VisitSim._pack_visit(visit)
-	var pay_m := Economy.scale_income(int(packed["mana"]), interest)
-	var pay_x := Economy.scale_income(int(packed["xp"]), interest)
+	var heads := int(packed.get("heads", 1))
+	var pay_m := Economy.scale_income(Economy.party_income(int(packed["mana"]), heads), interest)
+	var pay_x := Economy.scale_income(Economy.party_income(int(packed["xp"]), heads), interest)
 	mana += pay_m
 	core_xp += pay_x
 	if pay_m != 0 or pay_x != 0:
@@ -1044,6 +1056,10 @@ func to_dict() -> Dictionary:
 		"chest_gold": chest_gold,
 		"chest_renown": chest_renown,
 		"event_log": event_log.duplicate(true),
+		"tutorial_step": tutorial_step,
+		"sfx_volume": sfx_volume,
+		"music_volume": music_volume,
+		"muted": muted,
 	}
 
 
@@ -1118,6 +1134,10 @@ func from_dict(data: Dictionary) -> void:
 		event_log.append({"t": int(row.get("t", 0)), "kind": str(row.get("kind", "combat")), "text": line})
 		if event_log.size() >= LOG_CAP:
 			break
+	tutorial_step = int(data.get("tutorial_step", 6))
+	sfx_volume = clampi(int(data.get("sfx_volume", 70)), 0, 100)
+	music_volume = clampi(int(data.get("music_volume", 35)), 0, 100)
+	muted = bool(data.get("muted", false))
 	rng.seed = seed_value
 	rng.state = rng_state
 
@@ -1459,6 +1479,7 @@ func claim_chest() -> Dictionary:
 		log_line("loot", "The chest opens: %s." % listed)
 	if delta != 0:
 		log_line("reputation", "Interest %+d from the chest." % delta)
+	_push_fx({"type": "chest", "floor": 0, "col": Pathing.BOSS_COL, "row": Pathing.BOSS_ROW, "sparkle": true}, "Chest")
 	_sync_rng()
 	return result
 
@@ -1503,6 +1524,7 @@ func absorb_events(events: Array) -> void:
 		if line == "":
 			continue
 		log_line(_log_kind(str(ev.get("type", "combat"))), line)
+		_push_fx(ev, line)
 
 
 func _log_kind(type: String) -> String:
@@ -1538,8 +1560,28 @@ static func log_color(kind: String) -> Color:
 			return Color("e07070")
 
 
-func _finish_build(cell: Dictionary) -> void:
+func _push_fx(ev: Dictionary, line: String) -> void:
+	var kind := str(ev.get("type", ""))
+	if kind == "move":
+		return
+	pending_fx.append({
+		"type": kind,
+		"floor": int(ev.get("floor", 0)),
+		"col": int(ev.get("col", 0)),
+		"row": int(ev.get("row", 0)),
+		"text": line,
+		"mana": int(ev.get("mana", 0)),
+		"banner": str(ev.get("banner", "")),
+		"sparkle": bool(ev.get("sparkle", false)),
+	})
+	while pending_fx.size() > 48:
+		pending_fx.pop_front()
+
+
+func _finish_build(cell: Dictionary, floor_i: int = -1, col: int = -1, row: int = -1) -> void:
 	log_line("build", "%s finished." % _cell_build_name(cell))
+	if floor_i >= 0:
+		_push_fx({"type": "build", "floor": floor_i, "col": col, "row": row}, "done")
 	cell.erase("build")
 	cell.erase("build_total")
 

@@ -198,11 +198,17 @@ static func step_visit(floors: Array, visit: Dictionary, rng: RandomNumberGenera
 			visit["core_hp"] = int(assault["core_hp"])
 			events.append_array(assault["events"])
 			_collect_drops(visit, party, pos, events)
-			if int(visit["core_hp"]) <= 0:
+			if int(visit["core_hp"]) <= 0 and bool(party.get("raid", false)):
 				visit["core_destroyed"] = true
 				visit["outcome"] = "dead"
 				visit["flee_kind"] = ""
 				_emit(events, party, pos, "exit", 0.5, "The core is destroyed.", 0)
+			elif int(visit["core_hp"]) <= 0:
+				visit["core_hp"] = 1
+				visit["outcome"] = "happy"
+				visit["flee_kind"] = ""
+				visit["rep"] = int(visit["rep"]) + int(Catalog.econ("boss_win_rep"))
+				_emit(events, party, pos, "exit", 0.45, "%s strikes the core and withdraws." % _who(party), 0)
 			elif _living(party).is_empty():
 				visit["outcome"] = "dead"
 				visit["flee_kind"] = ""
@@ -285,6 +291,7 @@ static func _pack_visit(visit: Dictionary) -> Dictionary:
 		"drops": visit.get("drops", []),
 		"traps": int(visit.get("traps", 0)),
 		"chest_claimed": bool(visit.get("chest_claimed", false)),
+		"heads": int(party.get("members", []).size()),
 	}
 
 

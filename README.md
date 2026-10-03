@@ -1,6 +1,6 @@
 # Dungeon Core
 
-Android-first portrait game for Godot 4.7. You are the dungeon core. v0.2.3 plays ranks G through D in continuous time: parties arrive on a countdown, tiles build over a few seconds, and a Log shows what just happened.
+Android-first portrait game for Godot 4.7. You are the dungeon core. v0.3.0 plays ranks G through D in continuous time, with a phone-sized HUD, sound, and parties of up to five.
 
 The authoritative rules are in [docs/v0-spec.md](docs/v0-spec.md). [docs/design-plan.md](docs/design-plan.md) is the long-term G–SSS plan; the v0 spec wins wherever they differ.
 
@@ -59,7 +59,16 @@ Interest starts at 70. It drops by 4 when the dungeon is more than 6 points easi
 - Lines are colored: combat red, mana blue, build grey, loot green, reputation gold. Chips filter All, Combat, Mana, Build, Loot, and Reputation.
 - The latest three lines fade in a ticker above the build tray. Tap the ticker or the Log button to open the full list.
 
-Package id for the debug Android build: `com.thegliffy.dungeoncore`. Version name `0.2.3`, version code 5.
+## v0.3.0
+
+- Movement, hits, traps, deaths, loot, finished builds, rank-ups, and the chest opening all have a short animation. Big hits shake the screen a little.
+- Panels share one style, buttons are at least 88 px, and they fade open and closed. Log, Stats, and More sit on the HUD. Village, Treasury, tips, and Settings live under More.
+- The first run shows six short Mote tips. Settings holds effect volume, ambient volume, mute, the tips toggle, and a confirmed save reset.
+- Sounds are generated tones (build, trap, hit, death, mana, chest, rank-up, tap) plus a quiet ambient loop.
+- The game saves when it pauses or loses focus. Android back closes the top panel, then asks before quitting.
+- Parties have about 15–20% more HP and attack. They can arrive as five. A party of five pays mana and XP as if it had four, so income stays relaxed. Only a March raid can destroy the core.
+
+Package id for the debug Android build: `com.thegliffy.dungeoncore`. Version name `0.3.0`, version code 6.
 
 ## Run and test
 
@@ -79,5 +88,5 @@ Headless runs cap at 60 fps. A watchdog kills a stuck headless game after 120 se
 Debug APK (arm64-v8a only, no Gradle project): install a JDK and the Android SDK, point Godot's editor settings at them and at a debug keystore, then:
 
 ```bash
-godot --headless --export-debug "Android" build/dungeon-core-0.2.3-debug.apk
+godot --headless --export-debug "Android" build/dungeon-core-0.3.0-debug.apk
 ```

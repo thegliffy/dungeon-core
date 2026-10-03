@@ -42,6 +42,16 @@ func _ready() -> void:
 		add_child(layer)
 
 
+func control_at(point: Vector2) -> Control:
+	for i in range(hotspots.size() - 1, -1, -1):
+		var node: Control = hotspots[i]
+		if not is_instance_valid(node) or not node.is_visible_in_tree():
+			continue
+		if node.get_global_rect().has_point(point):
+			return node
+	return null
+
+
 func hit(point: Vector2) -> String:
 	for layer in [_confirm, _radial, _slot, _info, _board, _fail, _rank, _summary, _shop]:
 		if not layer.visible:
@@ -97,12 +107,14 @@ func show_shop(state: GameState) -> void:
 	shop_offset = 0.0
 	for id in Catalog.design_order:
 		shop_content.add_child(_shop_row(state, str(id)))
-	_shop.visible = true
+	if shop_content.get_child_count() == 0:
+		shop_content.add_child(_label("Nothing is for sale.", 18, Color("b3a394")))
+	_show(_shop)
 	call_deferred("_fit_shop")
 
 
 func hide_shop() -> void:
-	_shop.visible = false
+	_hide(_shop)
 
 
 func show_summary(state: GameState) -> void:
@@ -180,7 +192,7 @@ func show_summary(state: GameState) -> void:
 	var next := _button("Continue", "summary_continue")
 	box.add_child(next)
 	_hot(next, "summary_continue")
-	_summary.visible = true
+	_show(_summary)
 	call_deferred("_fit_summary")
 
 
@@ -259,7 +271,7 @@ func show_treasury(state: GameState) -> void:
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(label)
 		var button := _button("Absorb %d" % int(item.get("value", 0)), "absorb:%d" % index)
-		button.custom_minimum_size = Vector2(160, 48)
+		button.custom_minimum_size = Vector2(180, 88)
 		row.add_child(button)
 		_hot(button, "absorb:%d" % index)
 		board_content.add_child(row)
@@ -272,6 +284,8 @@ func show_treasury(state: GameState) -> void:
 func show_chest(state: GameState) -> void:
 	var lines: PackedStringArray = []
 	lines.append("Slots %d/%d. Gold %d. A rich chest raises Interest. An empty one drops it." % [state.chest_items.size(), int(Catalog.econ("chest_slots")), state.chest_gold])
+	if state.chest_items.is_empty() and state.chest_gold == 0:
+		lines.append("The chest is empty. A party that beats the boss takes nothing, and Interest drops.")
 	show_board("Boss Chest", lines)
 	if board_content == null:
 		return
@@ -341,15 +355,15 @@ func show_log(state: GameState, filter: String = "all") -> void:
 		for offset in 3:
 			var id: String = chips[row_index * 3 + offset]
 			var chip := _button(id.capitalize(), "log_filter:%s" % id)
-			chip.custom_minimum_size = Vector2(0, 44)
+			chip.custom_minimum_size = Vector2(0, 88)
 			chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			chip.add_theme_font_size_override("font_size", 15)
+			chip.add_theme_font_size_override("font_size", 18)
 			if id != filter:
 				chip.modulate = Color(0.82, 0.82, 0.82, 1)
 			row.add_child(chip)
 			_hot(chip, "log_filter:%s" % id)
 	var close := _button("Close", "board_close")
-	close.custom_minimum_size = Vector2(0, 48)
+	close.custom_minimum_size = Vector2(0, 88)
 	box.add_child(close)
 	_hot(close, "board_close")
 	board_window = Control.new()
@@ -382,8 +396,95 @@ func show_log(state: GameState, filter: String = "all") -> void:
 		shown += 1
 	if shown == 0:
 		board_content.add_child(_label("Nothing in this list yet.", 16, Color("b3a394")))
-	_board.visible = true
+	_show(_board)
 	call_deferred("_fit_board")
+
+
+func show_more(state: GameState) -> void:
+	var stage := Economy.village_info(state.village_days)
+	var lines: PackedStringArray = []
+	lines.append("Village, treasury, guild notice, tips, and settings.")
+	show_board("More", lines)
+	if board_content == null:
+		return
+	_board_button("Briar Rest · %s" % str(stage.get("name", "Camp")), "more_village")
+	_board_button("Treasury", "more_treasury")
+	_board_button("Guild · %s" % Economy.grade_name(state.guild_grade), "more_grade")
+	_board_button("Tips %s" % ("on" if state.tips_enabled else "off"), "more_tips")
+	_board_button("Settings", "more_settings")
+
+
+func show_settings(state: GameState) -> void:
+	var lines: PackedStringArray = []
+	lines.append("Sound stays with this save. Reset starts a new run and keeps the volumes.")
+	show_board("Settings", lines)
+	if board_content == null:
+		return
+	_board_button("Sound %s" % ("muted" if state.muted else "on"), "settings_mute")
+	_board_button("Effects %d" % state.sfx_volume, "settings_sfx_up")
+	_board_button("Effects quieter", "settings_sfx_down")
+	_board_button("Ambient %d" % state.music_volume, "settings_music_up")
+	_board_button("Ambient quieter", "settings_music_down")
+	_board_button("Tips %s" % ("on" if state.tips_enabled else "off"), "settings_tips")
+	_board_button("Reset save", "settings_reset")
+
+
+func show_quit() -> void:
+	_clear_layer(_confirm)
+	var dim := _dim(_confirm)
+	var panel := _panel(dim, 36)
+	panel.position = Vector2(56, 420)
+	panel.size = Vector2(608, 360)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.add_theme_constant_override("separation", 12)
+	panel.add_child(box)
+	box.add_child(_title("Leave the dungeon?"))
+	box.add_child(_label("The save is already written.", 18, Color("f4ecdc")))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	box.add_child(row)
+	var yes := _button("Quit", "quit_yes")
+	yes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(yes)
+	_hot(yes, "quit_yes")
+	var no := _button("Stay", "quit_no")
+	no.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(no)
+	_hot(no, "quit_no")
+	_show(_confirm)
+
+
+func show_reset_confirm() -> void:
+	_clear_layer(_confirm)
+	var dim := _dim(_confirm)
+	var panel := _panel(dim, 36)
+	panel.position = Vector2(56, 400)
+	panel.size = Vector2(608, 400)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.add_theme_constant_override("separation", 12)
+	panel.add_child(box)
+	box.add_child(_title("Reset this save?"))
+	box.add_child(_label("The run starts over at rank G. Sound settings stay.", 18, Color("f4ecdc")))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	box.add_child(row)
+	var yes := _button("Reset", "reset_yes")
+	yes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(yes)
+	_hot(yes, "reset_yes")
+	var no := _button("Cancel", "reset_no")
+	no.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(no)
+	_hot(no, "reset_no")
+	_show(_confirm)
+
+
+func _board_button(text: String, act: String) -> void:
+	var button := _button(text, act)
+	board_content.add_child(button)
+	_hot(button, act)
 
 
 func show_board(title: String, lines: PackedStringArray) -> void:
@@ -413,12 +514,12 @@ func show_board(title: String, lines: PackedStringArray) -> void:
 		if line == "":
 			continue
 		board_content.add_child(_label(line, 18, Color("f4ecdc")))
-	_board.visible = true
+	_show(_board)
 	call_deferred("_fit_board")
 
 
 func hide_board() -> void:
-	_board.visible = false
+	_hide(_board)
 
 
 func scroll_board(delta_y: float) -> void:
@@ -453,7 +554,7 @@ func show_rank(state: GameState) -> void:
 		button.custom_minimum_size = Vector2(0, 110)
 		box.add_child(button)
 		_hot(button, "upgrade:%s" % id)
-	_rank.visible = true
+	_show(_rank)
 
 
 func show_fail(state: GameState) -> void:
@@ -476,7 +577,7 @@ func show_fail(state: GameState) -> void:
 	var button := _button("Begin again at rank G", "fail_restart")
 	box.add_child(button)
 	_hot(button, "fail_restart")
-	_fail.visible = true
+	_show(_fail)
 
 
 func show_info(title: String, body: String, remove_mode: String = "", remove_tip: String = "") -> void:
@@ -508,7 +609,7 @@ func show_info(title: String, body: String, remove_mode: String = "", remove_tip
 	var button := _button("Close", "info_close")
 	box.add_child(button)
 	_hot(button, "info_close")
-	_info.visible = true
+	_show(_info)
 
 
 func show_remove_confirm(quote: Dictionary) -> void:
@@ -551,15 +652,15 @@ func show_remove_confirm(quote: Dictionary) -> void:
 	no.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(no)
 	_hot(no, "remove_no")
-	_confirm.visible = true
+	_show(_confirm)
 
 
 func hide_confirm() -> void:
-	_confirm.visible = false
+	_hide(_confirm)
 
 
 func hide_info() -> void:
-	_info.visible = false
+	_hide(_info)
 
 
 func show_slot(options: Array) -> void:
@@ -580,36 +681,59 @@ func show_slot(options: Array) -> void:
 	var cancel := _button("Cancel", "slot_cancel")
 	box.add_child(cancel)
 	_hot(cancel, "slot_cancel")
-	_slot.visible = true
+	_show(_slot)
 
 
 func hide_slot() -> void:
-	_slot.visible = false
+	_hide(_slot)
 
 
 func show_radial(origin: Vector2, actions: Array) -> void:
 	_clear_layer(_radial)
-	_radial.visible = true
-	var spots := [Vector2(-150, -70), Vector2(150, -70), Vector2(-150, 70), Vector2(150, 70), Vector2(0, -160)]
+	_show(_radial)
+	var spots := [Vector2(-170, -96), Vector2(170, -96), Vector2(-170, 96), Vector2(170, 96), Vector2(0, -200)]
 	for i in actions.size():
 		var action: Dictionary = actions[i]
 		var button := _button(str(action["label"]), str(action["id"]))
-		button.position = origin + spots[i] - Vector2(70, 28)
-		button.size = Vector2(150, 64)
-		button.custom_minimum_size = Vector2(150, 64)
+		button.position = origin + spots[i] - Vector2(84, 44)
+		button.size = Vector2(168, 88)
+		button.custom_minimum_size = Vector2(168, 88)
 		if not bool(action.get("enabled", true)):
 			button.modulate = Color(1, 1, 1, 0.45)
 		_radial.add_child(button)
 		_hot(button, "radial:%s" % action["id"])
 	var cancel := _button("Cancel", "radial_cancel")
-	cancel.position = origin + Vector2(-70, 130)
-	cancel.size = Vector2(140, 56)
+	cancel.position = origin + Vector2(-84, 168)
+	cancel.size = Vector2(168, 88)
+	cancel.custom_minimum_size = Vector2(168, 88)
 	_radial.add_child(cancel)
 	_hot(cancel, "radial:cancel")
 
 
 func hide_radial() -> void:
-	_radial.visible = false
+	_hide(_radial)
+
+
+func top_layer() -> String:
+	if _confirm.visible:
+		return "confirm"
+	if _radial.visible:
+		return "radial"
+	if _slot.visible:
+		return "slot"
+	if _info.visible:
+		return "info"
+	if _board.visible:
+		return "board"
+	if _fail.visible:
+		return "fail"
+	if _rank.visible:
+		return "rank"
+	if _summary.visible:
+		return "summary"
+	if _shop.visible:
+		return "shop"
+	return ""
 
 
 func any_modal() -> bool:
@@ -663,7 +787,7 @@ func _fit_shop() -> void:
 	var height := 0.0
 	for child in shop_content.get_children():
 		child.size.x = width
-		height += 104.0
+		height += maxf(112.0, child.custom_minimum_size.y)
 	shop_content.size = Vector2(width, height)
 	shop_content.custom_minimum_size = Vector2(width, height)
 
@@ -673,7 +797,7 @@ func _shop_row(state: GameState, id: String) -> Control:
 	var status := RankRules.shop_status(state.view(), id)
 	var row := PanelContainer.new()
 	row.add_theme_stylebox_override("panel", ArtBank.flat(Color("2e2438"), 8))
-	row.custom_minimum_size = Vector2(0, 96)
+	row.custom_minimum_size = Vector2(0, 112)
 	var box := HBoxContainer.new()
 	row.add_child(box)
 	var icon_key := str(design.get("icon", ""))
@@ -707,7 +831,7 @@ func _shop_row(state: GameState, id: String) -> Control:
 	text.add_child(_label(detail, 15, Color("b3a394")))
 	if status == "buyable" and not bool(design.get("granted_by_rank", false)):
 		var button := _button("Buy", "buy:%s" % id)
-		button.custom_minimum_size = Vector2(110, 56)
+		button.custom_minimum_size = Vector2(120, 88)
 		box.add_child(button)
 		_hot(button, "buy:%s" % id)
 	return row
@@ -727,6 +851,33 @@ func _dim(parent: Control) -> Control:
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(dim)
 	return parent
+
+
+func _instant() -> bool:
+	return OS.get_cmdline_user_args().has("--screenshots") or OS.get_cmdline_user_args().has("--touch-check")
+
+
+func _show(layer: Control) -> void:
+	layer.visible = true
+	if _instant():
+		layer.modulate.a = 1.0
+		return
+	layer.modulate.a = 0.0
+	var tw := layer.create_tween()
+	tw.tween_property(layer, "modulate:a", 1.0, 0.16)
+
+
+func _hide(layer: Control) -> void:
+	if _instant() or not layer.visible:
+		layer.visible = false
+		layer.modulate.a = 1.0
+		return
+	var tw := layer.create_tween()
+	tw.tween_property(layer, "modulate:a", 0.0, 0.12)
+	tw.tween_callback(func() -> void:
+		layer.visible = false
+		layer.modulate.a = 1.0
+	)
 
 
 func _panel(parent: Control, top: float) -> PanelContainer:
@@ -771,8 +922,8 @@ func _button(text: String, _act: String) -> Button:
 	button.text = text
 	button.focus_mode = Control.FOCUS_NONE
 	button.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	button.custom_minimum_size = Vector2(0, 64)
-	button.add_theme_font_size_override("font_size", 18)
+	button.custom_minimum_size = Vector2(0, 88)
+	button.add_theme_font_size_override("font_size", 20)
 	button.add_theme_color_override("font_color", Color("1a120c"))
 	button.add_theme_stylebox_override("normal", ArtBank.flat(Color("f0c14a"), 10))
 	button.add_theme_stylebox_override("hover", ArtBank.flat(Color("ffd56a"), 10))
