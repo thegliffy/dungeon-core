@@ -1,7 +1,7 @@
 # Dungeon Core: v0 Build Spec
 
-**Date:** 2026-10-02 (rev. design shop) · **Engine:** Godot 4 · **Target:** Android, portrait 720×1280, top-down, touch-only, offline, autosave after every action
-**Source:** `/workspace/dungeon-core-plan.md`. This spec wins for v0 wherever they differ.
+**Date:** 2026-10-03 (v0.3.1) · **Engine:** Godot 4.7 · **Target:** Android, portrait 720×1280, top-down, touch-only, offline, autosave after every action
+**Source:** [docs/design-plan.md](design-plan.md). This spec wins for v0 wherever they differ.
 
 ## 1. Loop: continuous time
 There is no build phase and no night phase. The dungeon stays open.
@@ -31,10 +31,10 @@ There are **no treasure, mana well, or rest alcove tiles in v0.** Loot only come
 
 ## 3. Adventurers
 - **Classes:** Warrior (tanky, casts rarely), Mage (fragile, casts often, the best feeder), Rogue (a party-wide trap aura: everyone can dodge, and the rogue sometimes disarms a trap for the rest of the minute). Class auras are data, so later classes can add their own party-wide modifiers.
-- **Parties** of 1–4, in 3 level bands (Novice, Seasoned, Veteran). Higher levels cast bigger spells, which means more mana.
-- **Stats:** HP, MP, greed, courage, satisfaction, fear.
-- **Pathing:** a weighted pathfind over connected tiles. Parties prefer unexplored rooms (XP and loot), avoid known deadly hallways (fear), and **only try the Boss Room** when courage plus party HP is high enough.
-- **Exits:** they leave happy when satisfaction passes a threshold, flee when fear beats courage, or die.
+- **Parties** of 1–5, in 3 level bands (Novice, Seasoned, Veteran). Higher levels cast bigger spells, which means more mana. A party of 5 pays mana and core XP as if it had 4.
+- **Stats:** HP, MP, greed, courage, satisfaction, fear. HP and attack sit about 15–20% above the original v0 table.
+- **Pathing:** a weighted pathfind over connected tiles. Parties head for the Boss Room. Before each new tile they estimate a win chance from current HP and attack against the monster group, trap, or boss they can see. A mage low on mana estimates lower. They press on at about 40% and retreat below that, or when the party is already low and the next blow would drop someone. Raids always press. The log records the estimate.
+- **Exits:** they leave happy when satisfaction reaches 96, retreat from a judged fight (reputation drops, Danger does not), flee in fear when a fight is already collapsing, or die.
 - **Word of mouth:** each outcome changes Reputation and Danger and shapes the parties that arrive next.
 
 ## 4. Economy
@@ -75,7 +75,7 @@ The rank needs total core XP plus minimum Reputation, plus a trial where listed.
 - **Reaching rank D completes v0.** Target about 20 to 30 minutes at 1×.
 
 ## 6. Fail states
-- **Core destroyed:** a party beats the Warden and brings the core to 0 HP. **Run over.** Restart from rank G.
+- **Core destroyed:** only a March raid can bring the core to 0 HP. Any other party that beats the Warden leaves the core at 1 HP. **Run over** when a raid finishes it. Restart from rank G.
 - **Starvation:** 0 mana and no visitors for 8 minutes in a row means the dungeon goes dormant. A soft warning comes first. **Rest the halls** clears it for free. **Run over** only on the last minute.
 
 ## 7. UI (portrait, one-handed)
@@ -90,6 +90,7 @@ The rank needs total core XP plus minimum Reputation, plus a trial where listed.
 - **Treasury and Boss Chest.** A dead adventurer drops one piece of gear into the Treasury (it still counts toward absorb). Absorb pays a little mana. The Boss Chest holds up to 3 items plus optional gold. A party that beats the boss takes it. Better contents raise Interest. An empty chest drops Interest.
 - **While parties walk:** a floating **Dodged**, **Disarmed**, or loot-drop label on the tile, and the latest line in the hint. Tap a party token for the sheet, including trap avoid.
 - **Readability:** one icon per tile and slot type. Adventurers are small class-colored tokens. Danger shows as a tint on the screen edge.
+- **Settings** holds effect volume, ambient volume, mute, the tips toggle, and a confirmed save reset. The game saves when it pauses or loses focus. Android back closes the top panel, then asks before quitting. Sounds are short tones plus a quiet ambient loop.
 
 ## 8. Defaults for open questions (so the build isn't blocked)
 - **Core control while parties walk:** place and upgrade tiles (they take a few seconds and stay inactive until finished). Speed and pause are the only controls on a party that is already inside.
