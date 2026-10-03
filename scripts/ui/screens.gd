@@ -345,7 +345,7 @@ func show_log(state: GameState, filter: String = "all") -> void:
 			chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			chip.add_theme_font_size_override("font_size", 15)
 			if id != filter:
-				chip.modulate = Color(1, 1, 1, 0.42)
+				chip.modulate = Color(0.82, 0.82, 0.82, 1)
 			row.add_child(chip)
 			_hot(chip, "log_filter:%s" % id)
 	var close := _button("Close", "board_close")

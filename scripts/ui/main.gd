@@ -246,7 +246,7 @@ func _hit_ticker(point: Vector2) -> bool:
 func _paint_ticker() -> void:
 	if ticker_labels.is_empty() or Game.state == null:
 		return
-	var fade := [1.0, 0.7, 0.45]
+	var fade := [1.0, 0.86, 0.7]
 	var shown := 0
 	for entry in Game.state.event_log:
 		if shown >= ticker_labels.size():
