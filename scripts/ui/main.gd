@@ -1157,12 +1157,12 @@ func _paint_meters(state: GameState) -> void:
 		shown = mini(state.core_xp, need)
 		caption = "XP %d/%d" % [state.core_xp, need]
 		header = RankRules.trial_text(state.view(), str(ev["next"]))
-	interest_meter.set_meter("Interest %d" % state.interest, state.interest, 100, Color("3d9a6a"))
+	interest_meter.set_meter("Interest %d/100" % state.interest, state.interest, 100, Color("3d9a6a"))
 	var marks: Array = [
 		{"at": int(Catalog.econ("danger_watched")), "label": "Oath", "color": Color("f0c14a")},
 		{"at": int(Catalog.econ("danger_raid")), "label": "March", "color": Color("fff4e4")},
 	]
-	danger_meter.set_meter("Danger %d" % state.danger, state.danger, 100, Color("c44848"), marks)
+	danger_meter.set_meter("Danger %d/100" % state.danger, state.danger, 100, Color("c44848"), marks)
 	xp_meter.set_meter(caption, shown, need, Color("8a64d6"), [], header)
 
 

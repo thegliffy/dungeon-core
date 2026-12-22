@@ -29,11 +29,12 @@ func _draw() -> void:
 	if size.x < 4.0 or size.y < 8.0:
 		return
 	var font: Font = ArtBank.bold if ArtBank.bold != null else ThemeDB.fallback_font
-	var top := 0.0
-	if header != "" or not marks.is_empty():
-		top = 14.0
-		if header != "":
-			draw_string(font, Vector2(0, 12), header, HORIZONTAL_ALIGNMENT_LEFT, size.x, 11, Color("b3a394"))
+	# Always reserve the header strip so every meter's fill track lines up with
+	# its neighbours, whether or not it carries a header/marks. Standardizes the
+	# top HUD bars (Interest/Danger/XP) instead of one sitting taller than the rest.
+	var top := 14.0
+	if header != "":
+		draw_string(font, Vector2(0, 12), header, HORIZONTAL_ALIGNMENT_LEFT, size.x, 11, Color("b3a394"))
 	var bar := Rect2(0, top, size.x, maxf(16.0, size.y - top))
 	draw_rect(bar, track, true)
 	var span := clampf(float(value) / float(max_value), 0.0, 1.0)
