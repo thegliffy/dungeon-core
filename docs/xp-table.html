@@ -1,0 +1,54 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+  .dcx{font:14px/1.45 system-ui;color:var(--foreground);display:flex;flex-direction:column;gap:14px}
+  .dcx h3{margin:0 0 6px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted-foreground)}
+  .curve{display:flex;align-items:flex-end;gap:10px;height:150px;padding:8px 4px 0;border-bottom:1px solid var(--border)}
+  .col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px}
+  .bar{width:70%;background:linear-gradient(180deg,var(--accent),color-mix(in srgb,var(--accent) 40%,transparent));border-radius:6px 6px 0 0;position:relative}
+  .bar span{position:absolute;top:-18px;left:0;right:0;text-align:center;font-size:12px;font-weight:600}
+  .rk{font-size:12px;color:var(--muted-foreground)}
+  .delta{font-size:11px;color:var(--accent)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--border)}
+  th{color:var(--muted-foreground);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.03em}
+  td.n{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;color:var(--accent)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .mod{border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--card)}
+  .mod b{color:var(--accent)}
+  @media(max-width:560px){.grid2{grid-template-columns:1fr}}
+</style></head><body>
+<div class="dcx">
+  <div>
+    <h3>Rank ladder — cumulative core XP</h3>
+    <div class="curve">
+      <div class="col"><div class="bar" style="height:6px"><span>0</span></div><div class="rk">G</div><div class="delta">&nbsp;</div></div>
+      <div class="col"><div class="bar" style="height:15px"><span>160</span></div><div class="rk">F</div><div class="delta">+160</div></div>
+      <div class="col"><div class="bar" style="height:44px"><span>480</span></div><div class="rk">E</div><div class="delta">+320</div></div>
+      <div class="col"><div class="bar" style="height:100px"><span>1100</span></div><div class="rk">D</div><div class="delta">+620</div></div>
+    </div>
+  </div>
+  <div class="grid2">
+    <div>
+      <h3>XP sources</h3>
+      <table>
+        <tr><th>Source</th><th style="text-align:right">XP</th></tr>
+        <tr><td>Difficulty passive /60s</td><td class="n">1×diff</td></tr>
+        <tr><td>Mana siphon</td><td class="n">14%</td></tr>
+        <tr><td>Reaches Boss Room</td><td class="n">14</td></tr>
+        <tr><td>Star promotion (1★/2★)</td><td class="n">20/50</td></tr>
+        <tr><td>Clears a room</td><td class="n">8</td></tr>
+        <tr><td>Warden repelled</td><td class="n">12</td></tr>
+        <tr><td>Veteran survives</td><td class="n">12</td></tr>
+        <tr><td>Adventurer death</td><td class="n">6</td></tr>
+        <tr><td>Trap springs</td><td class="n">4</td></tr>
+      </table>
+    </div>
+    <div>
+      <h3>Gates &amp; multipliers</h3>
+      <div class="mod" style="margin-bottom:8px">Promote needs <b>XP + Rep + trial</b>. Rep gates: F 15, E 25, D 35. Trials: F = 5 happy exits, D = survive veteran.</div>
+      <div class="mod" style="margin-bottom:8px"><b>Interest &lt; 25</b> → all XP ×7/10 (−30%), and thinners party flow.</div>
+      <div class="mod"><b>Party &gt; 4 heads</b> → XP ×4/heads (a 5-stack pays 80%).</div>
+    </div>
+  </div>
+</div>
+</body></html>
