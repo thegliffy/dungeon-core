@@ -19,10 +19,13 @@ var preview_span: int = 0
 var preview_ok: bool = false
 var preview_pinned: bool = false
 var sparkle: bool = false
-var effects: Array = []
 var shake := 0.0
-var pops: Dictionary = {}
 var celebrate := 0.0
+var shake_kick := Vector2.ZERO
+var fx_layer: FxLayer
+# Dedicated RNG for cosmetic shake so rendering never consumes the sim's
+# global RNG stream (per-seed determinism, issue #10 note).
+static var fx_rng := RandomNumberGenerator.new()
 
 const TILE := 96
 
@@ -30,6 +33,15 @@ const TILE := 96
 func _ready() -> void:
 	custom_minimum_size = Vector2(Pathing.COLS * TILE, Pathing.ROWS * TILE)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fx()
+
+
+func _fx() -> FxLayer:
+	if fx_layer == null:
+		fx_layer = FxLayer.new()
+		fx_layer.size = Vector2(Pathing.COLS * TILE, Pathing.ROWS * TILE)
+		add_child(fx_layer)
+	return fx_layer
 
 
 func cell_center_global(col: int, row: int) -> Vector2:
@@ -106,31 +118,15 @@ func _process(delta: float) -> void:
 			moving = true
 	if shake > 0.0:
 		shake = maxf(0.0, shake - delta * 18.0)
+		if shake > 0.2:
+			shake_kick = Vector2(fx_rng.randf_range(-1.0, 1.0), fx_rng.randf_range(-1.0, 1.0)) * shake
+		else:
+			shake_kick = Vector2.ZERO
+		_fx().shake_kick = shake_kick
 		moving = true
 	if celebrate > 0.0:
 		celebrate = maxf(0.0, celebrate - delta)
 		moving = true
-	var alive: Array = []
-	for item in effects:
-		var fx: Dictionary = item
-		fx["life"] = float(fx.get("life", 0.0)) - delta
-		if float(fx["life"]) > 0.0:
-			var at: Vector2 = fx["at"]
-			fx["at"] = at + Vector2(0, -28.0 * delta)
-			alive.append(fx)
-	if effects.size() != alive.size():
-		moving = true
-	effects = alive
-	var drop: Array = []
-	for key in pops.keys():
-		var left := float(pops[key]) - delta
-		if left > 0.0:
-			pops[key] = left
-		else:
-			drop.append(key)
-		moving = true
-	for key in drop:
-		pops.erase(key)
 	if moving:
 		queue_redraw()
 
@@ -141,32 +137,32 @@ func push_fx(fx: Dictionary) -> void:
 	var text := str(fx.get("text", ""))
 	var amount := _last_number(text)
 	if kind == "build":
-		pops["%d,%d" % [int(fx.get("col", 0)), int(fx.get("row", 0))]] = 0.45
-		effects.append({"kind": "pop", "at": at, "life": 0.45, "color": Color("f0c14a"), "text": ""})
+		_fx().push_pop(int(fx.get("col", 0)), int(fx.get("row", 0)))
+		_fx().effects.append({"kind": "pop", "at": at, "life": 0.45, "color": Color("f0c14a"), "text": ""})
 	elif kind == "chest" or kind == "loot" or bool(fx.get("sparkle", false)):
-		effects.append({"kind": "spark", "at": at, "life": 0.7, "color": Color("f0c14a"), "text": ""})
+		_fx().effects.append({"kind": "spark", "at": at, "life": 0.7, "color": Color("f0c14a"), "text": ""})
 		if kind == "loot":
-			effects.append({"kind": "float", "at": at, "life": 0.8, "color": Color("8ddea0"), "text": "loot"})
+			_fx().effects.append({"kind": "float", "at": at, "life": 0.8, "color": Color("8ddea0"), "text": "loot"})
 	elif kind == "cast":
 		var gain := amount if amount > 0 else int(fx.get("mana", 0))
-		effects.append({"kind": "float", "at": at, "life": 0.75, "color": Color("7eb6ff"), "text": "+%d" % gain})
+		_fx().effects.append({"kind": "float", "at": at, "life": 0.75, "color": Color("7eb6ff"), "text": "+%d" % gain})
 	elif kind == "trap":
-		effects.append({"kind": "flash", "at": at, "life": 0.28, "color": Color(0.9, 0.25, 0.22, 0.55), "text": ""})
+		_fx().effects.append({"kind": "flash", "at": at, "life": 0.28, "color": Color(0.9, 0.25, 0.22, 0.55), "text": ""})
 		if amount > 0:
-			effects.append({"kind": "float", "at": at + Vector2(0, -8), "life": 0.7, "color": Color("e07070"), "text": "-%d" % amount})
+			_fx().effects.append({"kind": "float", "at": at + Vector2(0, -8), "life": 0.7, "color": Color("e07070"), "text": "-%d" % amount})
 		if text.find("cuts") >= 0:
-			effects.append({"kind": "puff", "at": at, "life": 0.45, "color": Color("c4b8ae"), "text": ""})
+			_fx().effects.append({"kind": "puff", "at": at, "life": 0.45, "color": Color("c4b8ae"), "text": ""})
 			shake = maxf(shake, 7.0)
 		elif amount >= 12:
 			shake = maxf(shake, 4.0)
 	elif kind == "fight" or kind == "log" or kind == "core":
 		if text.find("hits") >= 0 and amount > 0:
-			effects.append({"kind": "float", "at": at, "life": 0.7, "color": Color("e07070"), "text": "-%d" % amount})
-			effects.append({"kind": "flash", "at": at, "life": 0.16, "color": Color(1, 1, 1, 0.35), "text": ""})
+			_fx().effects.append({"kind": "float", "at": at, "life": 0.7, "color": Color("e07070"), "text": "-%d" % amount})
+			_fx().effects.append({"kind": "flash", "at": at, "life": 0.16, "color": Color(1, 1, 1, 0.35), "text": ""})
 			if amount >= 12:
 				shake = maxf(shake, 5.0)
 		if text.find("cuts") >= 0 or text.find("dies") >= 0:
-			effects.append({"kind": "puff", "at": at, "life": 0.5, "color": Color("d9cfc4"), "text": ""})
+			_fx().effects.append({"kind": "puff", "at": at, "life": 0.5, "color": Color("d9cfc4"), "text": ""})
 			shake = maxf(shake, 8.0)
 	elif kind == "rank":
 		celebrate = 1.1
@@ -192,10 +188,7 @@ func _last_number(text: String) -> int:
 
 
 func _draw() -> void:
-	var kick := Vector2.ZERO
-	if shake > 0.2:
-		kick = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * shake
-	draw_set_transform(kick, 0.0, Vector2.ONE)
+	draw_set_transform(shake_kick, 0.0, Vector2.ONE)
 	var drawn := {}
 	for row in Pathing.ROWS:
 		for col in Pathing.COLS:
@@ -215,10 +208,6 @@ func _draw() -> void:
 			else:
 				draw_rect(Rect2(origin + Vector2(4, 4), Vector2(TILE - 8, TILE - 8)), Color("2a2230"))
 			draw_rect(Rect2(origin + Vector2(1, 1), Vector2(TILE - 2, TILE - 2)), Color("1a1220"), false, 2)
-			var pop := float(pops.get("%d,%d" % [col, row], 0.0))
-			if pop > 0.0:
-				var pulse := 1.0 + 0.12 * (pop / 0.45)
-				draw_rect(Rect2(origin + Vector2(8, 8) * (2.0 - pulse), Vector2(TILE - 16, TILE - 16) * pulse), Color(0.94, 0.76, 0.29, 0.28 * pop / 0.45), false, 3)
 			var content := str(cell.get("content", ""))
 			if content != "":
 				var icon_key := str(Catalog.design(content).get("icon", ""))
@@ -287,26 +276,6 @@ func _draw() -> void:
 		if sparkle:
 			for dot in [Vector2(18, 22), Vector2(70, 18), Vector2(44, 14), Vector2(28, 58), Vector2(62, 54)]:
 				draw_circle(origin + dot, 3.5, Color("f0c14a"))
-	for item in effects:
-		var fx: Dictionary = item
-		var at: Vector2 = fx["at"]
-		var life := float(fx.get("life", 0.0))
-		var color: Color = fx.get("color", Color.WHITE)
-		var ekind := str(fx.get("kind", ""))
-		if ekind == "float" and str(fx.get("text", "")) != "":
-			color.a = clampf(life / 0.75, 0.0, 1.0)
-			draw_string(ArtBank.bold, at + Vector2(-28, 0), str(fx["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, color)
-		elif ekind == "flash":
-			color.a = life
-			draw_circle(at, 18.0 + (0.3 - life) * 40.0, color)
-		elif ekind == "puff":
-			color.a = life
-			draw_circle(at, 10.0 + (0.5 - life) * 46.0, color)
-			draw_circle(at + Vector2(-10, -6), 6.0 + (0.5 - life) * 20.0, color)
-		elif ekind == "spark" or ekind == "pop":
-			for n in 5:
-				var ang := float(n) * 1.25 + life
-				draw_circle(at + Vector2(cos(ang), sin(ang)) * (18.0 + (0.7 - life) * 28.0), 3.2, Color("f0c14a"))
 	if celebrate > 0.0:
 		var core := Vector2(Pathing.CORE_COL * TILE + TILE * 0.5, Pathing.CORE_ROW * TILE + TILE * 0.5)
 		draw_arc(core, 20.0 + (1.1 - celebrate) * 70.0, 0, TAU, 24, Color(0.94, 0.76, 0.29, celebrate), 4.0)
